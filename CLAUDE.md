@@ -1,0 +1,89 @@
+# Customer Support Agent — project brief
+
+An AI support agent for an **e-commerce brand that runs its own commerce platform** (like large
+brands that build everything in-house: no Shopify). Customers chat on the web widget or WhatsApp;
+the agent answers from the store's policies, looks up their orders, and hands off to a human when
+needed. **It never changes anything by itself**: refunds, cancellations and address changes become
+requests that a human approves.
+
+The owner is learning the Claude Agent SDK through this project: every PR teaches one SDK concept.
+
+## Rules (read these, they are binding)
+- @.claude/rules/work-ethics.md — TDD, commits, quality, secrets, PII, docs
+- @.claude/rules/agent-safety.md — what the support agent may and may never do
+
+## What the agent does
+| Capability | How |
+|---|---|
+| Answer policy questions | RAG over `knowledge/*.md` with citations; confidence gate → "I don't know" + offer a human |
+| Order help | Look up order / shipment after verifying order number + email or phone |
+| Actions | `request_refund` / `request_cancellation` / `request_address_change` → **pending approval** only |
+| Escalation | on request, repeated failure, angry customer, legal/safety, out-of-policy |
+| Memory | conversations persisted in Postgres per channel user |
+| Channels | web chat widget (SSE) · WhatsApp Cloud API (if access is available) |
+
+## Architecture
+```
+ web widget / WhatsApp ──► channels/ ──► agent/ (Claude Agent SDK, custom tools only)
+                                           │  read tools          │ action tools
+                                           ▼                      ▼
+                                   kb/ (DocuMind RAG)     approvals/ (pending) ──► human ──► store/ executes
+                                   store/ (read)          memory/ (conversations)
+                                           └──── PostgreSQL 17 + pgvector ────┘
+```
+- `src/support_agent/api/` FastAPI app and routes · `store/` custom commerce domain ·
+  `kb/` retrieval ported from DocuMind · `agent/` Claude Agent SDK agent and tools ·
+  `approvals/` human approval queue · `memory/` conversations · `channels/` web + WhatsApp
+- Config via `pydantic-settings` from `.env`. Model ids live in config, not in code.
+
+## AI models
+| Purpose | Model | Key | Milestone |
+|---|---|---|---|
+| Support agent (reasoning + tools) | Claude `claude-sonnet-5-5` via Claude Agent SDK | `ANTHROPIC_API_KEY` | M4 |
+| KB embeddings | Gemini `gemini-embedding-001` (free tier) | `GEMINI_API_KEY` | M3 |
+| Rerank (optional) | Cohere `rerank-v3.5` (free trial) or passthrough | `COHERE_API_KEY` | M3 |
+| Escalation signals, eval judge | Gemini Flash-Lite (free tier), PII masked first | `GEMINI_API_KEY` | M6, M9 |
+
+## Commands
+```bash
+uv sync                                   # install (venv: see .claude/settings.local.json)
+docker compose up -d db                   # Postgres + pgvector on 127.0.0.1:5432
+uv run pytest                             # all tests (integration needs the db)
+uv run pytest -m "not integration"        # unit tests only
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+uv run uvicorn support_agent.api.main:app --reload
+uv run pre-commit install                 # once per clone: git-level secret / .env guard
+```
+
+## Workflow (enforced by hooks in `.claude/settings.json`)
+1. Work only on branch `developing`. Never push to `main`, never merge PRs (the owner does).
+2. Per milestone: `test-first` skill → implement with the matching skill → `security-audit` skill
+   (agent/API/data milestones) → `pr-writer` skill writes `.claude/pr/PR_BODY.md` → `git commit`.
+3. `pre_commit_guard.py` blocks the commit unless: on `developing`, no `.env`/secrets staged, PR body
+   complete, ruff + mypy + unit tests green.
+4. `post_commit_pr.py` pushes and opens the PR to `main` (or comments on the open one).
+
+## Skills → model (each runs in its own subagent)
+| Skill | Model | Use for |
+|---|---|---|
+| `dev-env-setup` | sonnet | deps, docker, CI, tooling |
+| `test-first` | sonnet | failing tests before code |
+| `db-schema` | sonnet | models, migrations, seed data |
+| `store-backend` | sonnet | commerce services + routes |
+| `knowledge-base` | opus | RAG port from DocuMind, eval, gate calibration |
+| `agent-core` | opus | Claude Agent SDK agent, tools, guardrails |
+| `channel-integration` | sonnet | web chat, WhatsApp |
+| `security-audit` | opus | adversarial review before commit |
+| `pr-writer` | haiku | plain-language PR description |
+
+## Milestones
+- [x] **M0** Repo, environment, rules, hooks, skills, CI
+- [ ] **M1** Database: commerce schema (customers, products, inventory, orders, items, shipments, returns, refunds), Alembic, seed data
+- [ ] **M2** Store backend: service layer + `/store` API
+- [ ] **M3** Knowledge base: port DocuMind retrieval core, store policies, golden-set eval
+- [ ] **M4** Agent core: Claude Agent SDK agent, read tools, customer verification, guardrails
+- [ ] **M5** Conversation memory
+- [ ] **M6** Escalation + human approval queue + admin page
+- [ ] **M7** Web chat: streaming API + widget
+- [ ] **M8** WhatsApp Cloud API channel (skip and document if Meta access isn't available)
+- [ ] **M9** Hardening: rate limits, injection/PII tests, eval set, production config
