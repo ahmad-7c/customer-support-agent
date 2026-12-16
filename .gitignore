@@ -1,0 +1,35 @@
+# --- Secrets: NEVER commit. Only the template is allowed. ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- Claude Code: personal/local files ---
+.claude/settings.local.json
+.claude/pr/
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Local data ---
+pgdata/
+*.log
