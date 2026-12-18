@@ -32,7 +32,7 @@ REQUIRED_SECTIONS = (
     "## Why these tools",
     "## Security measures",
     "## Outcome",
-    "## Claude SDK lesson",
+    "## Agents SDK lesson",
     "## How to try it",
 )
 

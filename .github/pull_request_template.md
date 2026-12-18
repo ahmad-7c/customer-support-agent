@@ -19,8 +19,8 @@ The pre-commit guard refuses to commit unless all of these headings are present.
 **For the customer:** <!-- what a shopper can now do or gets -->
 **Technically:** <!-- what the system can now do; tests and checks that prove it -->
 
-## Claude SDK lesson
-<!-- One Claude Agent SDK / Claude Code concept, taught through this feature, with a tiny snippet. -->
+## Agents SDK lesson
+<!-- One OpenAI Agents SDK concept (or a Claude Code concept for tooling PRs), taught through this feature, with a tiny snippet. -->
 
 ## How to try it
 <!-- Commands to run it yourself. -->

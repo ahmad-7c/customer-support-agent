@@ -107,7 +107,7 @@ def test_blocks_staged_env_files(repo: Path, name: str) -> None:
 
 
 def test_allows_env_example_but_still_requires_pr_body(repo: Path) -> None:
-    (repo / ".env.example").write_text("ANTHROPIC_API_KEY=\n")
+    (repo / ".env.example").write_text("GROQ_API_KEY=\n")
     git(repo, "add", ".env.example")
 
     result = run_guard(repo, f'{COMMIT} -m "docs: env template"')
@@ -126,6 +126,29 @@ def test_blocks_secret_in_staged_code(repo: Path) -> None:
 
     assert result.returncode == 2
     assert "Anthropic API key" in result.stderr
+
+
+def test_pr_body_needs_the_agents_sdk_lesson_not_the_old_claude_heading(repo: Path) -> None:
+    """The agent moved to the OpenAI Agents SDK, so PRs teach that SDK now."""
+    (repo / "app.py").write_text("x = 1\n")
+    git(repo, "add", "app.py")
+    pr_dir = repo / ".claude" / "pr"
+    pr_dir.mkdir(parents=True)
+    old_headings = [
+        "## Purpose",
+        "## How I built it",
+        "## Why these tools",
+        "## Security measures",
+        "## Outcome",
+        "## Claude SDK lesson",
+        "## How to try it",
+    ]
+    (pr_dir / "PR_BODY.md").write_text("\n\nx\n".join(old_headings))
+
+    result = run_guard(repo, f'{COMMIT} -m "feat: x"')
+
+    assert result.returncode == 2
+    assert "## Agents SDK lesson" in result.stderr
 
 
 def test_blocks_incomplete_pr_body(repo: Path) -> None:

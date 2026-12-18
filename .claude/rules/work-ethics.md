@@ -31,4 +31,4 @@
 ## Docs
 - Update README / CLAUDE.md / docstrings in the **same** PR as the code they describe.
 - Every PR body follows `.github/pull_request_template.md`, in plain, simple words, and includes
-  a short **Claude SDK lesson**.
+  a short **Agents SDK lesson** (OpenAI Agents SDK).

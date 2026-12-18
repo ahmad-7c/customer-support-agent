@@ -6,7 +6,9 @@ the agent answers from the store's policies, looks up their orders, and hands of
 needed. **It never changes anything by itself**: refunds, cancellations and address changes become
 requests that a human approves.
 
-The owner is learning the Claude Agent SDK through this project: every PR teaches one SDK concept.
+The owner is learning the **OpenAI Agents SDK** through this project: every PR teaches one SDK concept.
+(Claude Code, with the skills and hooks below, is the tool that *builds* the project; the support agent
+itself runs on the OpenAI Agents SDK with Gemini, falling back to Groq.)
 
 ## Rules (read these, they are binding)
 - @.claude/rules/work-ethics.md — TDD, commits, quality, secrets, PII, docs
@@ -24,7 +26,8 @@ The owner is learning the Claude Agent SDK through this project: every PR teache
 
 ## Architecture
 ```
- web widget / WhatsApp ──► channels/ ──► agent/ (Claude Agent SDK, custom tools only)
+ web widget / WhatsApp ──► channels/ ──► agent/ (OpenAI Agents SDK, own tools only)
+                                           │  PII masked ⇄ Gemini (primary) / Groq (fallback)
                                            │  read tools          │ action tools
                                            ▼                      ▼
                                    kb/ (DocuMind RAG)     approvals/ (pending) ──► human ──► store/ executes
@@ -32,17 +35,22 @@ The owner is learning the Claude Agent SDK through this project: every PR teache
                                            └──── PostgreSQL 17 + pgvector ────┘
 ```
 - `src/support_agent/api/` FastAPI app and routes · `store/` custom commerce domain ·
-  `kb/` retrieval ported from DocuMind · `agent/` Claude Agent SDK agent and tools ·
+  `kb/` retrieval ported from DocuMind · `agent/` OpenAI Agents SDK agent, tools, PII masking, provider fallback ·
   `approvals/` human approval queue · `memory/` conversations · `channels/` web + WhatsApp
 - Config via `pydantic-settings` from `.env`. Model ids live in config, not in code.
 
 ## AI models
 | Purpose | Model | Key | Milestone |
 |---|---|---|---|
-| Support agent (reasoning + tools) | Claude `claude-sonnet-5-5` via Claude Agent SDK | `ANTHROPIC_API_KEY` | M4 |
+| Support agent (reasoning + tools) | Gemini Flash via OpenAI Agents SDK (free tier) | `GEMINI_API_KEY` | M4 |
+| Agent fallback (rate limit / 5xx / timeout) | Groq `llama-3.3-70b-versatile` (free tier) | `GROQ_API_KEY` | M4 |
 | KB embeddings | Gemini `gemini-embedding-001` (free tier) | `GEMINI_API_KEY` | M3 |
 | Rerank (optional) | Cohere `rerank-v3.5` (free trial) or passthrough | `COHERE_API_KEY` | M3 |
 | Escalation signals, eval judge | Gemini Flash-Lite (free tier), PII masked first | `GEMINI_API_KEY` | M6, M9 |
+
+**Free-tier privacy:** Gemini's free tier may be read by human reviewers and used by Google, and its terms
+say not to send personal information. So the model never sees raw customer PII (agent-safety rule 8).
+Groq keeps no inference data by default (abuse logs up to 30 days). Tracing to OpenAI is disabled.
 
 ## Commands
 ```bash
@@ -71,7 +79,7 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 | `db-schema` | sonnet | models, migrations, seed data |
 | `store-backend` | sonnet | commerce services + routes |
 | `knowledge-base` | opus | RAG port from DocuMind, eval, gate calibration |
-| `agent-core` | opus | Claude Agent SDK agent, tools, guardrails |
+| `agent-core` | opus | OpenAI Agents SDK agent, tools, PII masking, fallback, guardrails |
 | `channel-integration` | sonnet | web chat, WhatsApp |
 | `security-audit` | opus | adversarial review before commit |
 | `pr-writer` | haiku | plain-language PR description |
@@ -81,7 +89,7 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 - [ ] **M1** Database: commerce schema (customers, products, inventory, orders, items, shipments, returns, refunds), Alembic, seed data
 - [ ] **M2** Store backend: service layer + `/store` API
 - [ ] **M3** Knowledge base: port DocuMind retrieval core, store policies, golden-set eval
-- [ ] **M4** Agent core: Claude Agent SDK agent, read tools, customer verification, guardrails
+- [ ] **M4** Agent core: OpenAI Agents SDK agent on Gemini with Groq fallback, PII masking, read tools, customer verification, guardrails
 - [ ] **M5** Conversation memory
 - [ ] **M6** Escalation + human approval queue + admin page
 - [ ] **M7** Web chat: streaming API + widget

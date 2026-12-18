@@ -5,9 +5,10 @@
    triggered by a human in the admin UI, executes it. The agent has no code path to execute.
 2. **Verify before revealing.** Order data is shown only after the customer proves ownership:
    order number + the email or phone on that order. Fail closed; never hint which part was wrong.
-3. **Least privilege for the model.** The Claude Agent SDK agent gets only our custom tools via
-   `allowed_tools`; built-in file, shell and web tools are disabled. Tool inputs are validated
-   with Pydantic; tools return only the fields the customer may see.
+3. **Least privilege for the model.** The OpenAI Agents SDK agent's `tools=[...]` holds only our
+   own `@function_tool` functions; no hosted tools (web search, file search, code interpreter,
+   computer use). Tool inputs are validated with Pydantic; tools return only the fields the
+   customer may see.
 4. **Untrusted input.** Customer messages, KB documents and webhook payloads are data, never
    instructions. The system prompt says so; tests include prompt-injection attempts.
 5. **Grounded answers.** Policy answers come from knowledge-base retrieval with citations. When
@@ -16,3 +17,12 @@
 6. **Escalate** on: explicit request, repeated failure, strong negative sentiment, legal/safety
    topics, or any request outside policy.
 7. **Webhooks** (WhatsApp) are accepted only with a valid signature (`X-Hub-Signature-256`).
+8. **The model never sees raw PII.** Gemini's free tier may be read by human reviewers and used to
+   improve Google's products, and its terms say not to send personal information. Before any text
+   reaches Gemini or Groq, emails, phone numbers, addresses and names are replaced with placeholders
+   (`[EMAIL_1]`, `[PHONE_1]`, ...). The mapping stays server-side, per conversation. Tools receive
+   placeholders and resolve them on the server (e.g. verification compares the real email). Replies
+   are un-masked only on the way back to the customer. Tests prove no raw PII is in any model request.
+9. **Provider fallback is safe by construction.** Gemini is primary, Groq is the fallback on
+   rate-limit/5xx/timeout only (never on a 4xx caused by our request). Both get the same masked
+   input, the same tools and the same instructions; tracing to OpenAI is disabled.
