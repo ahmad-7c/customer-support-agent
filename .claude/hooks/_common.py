@@ -17,6 +17,8 @@ ROOT = Path(os.environ.get("CLAUDE_PROJECT_DIR", Path(__file__).resolve().parent
 PR_DIR = ROOT / ".claude" / "pr"
 PR_BODY = PR_DIR / "PR_BODY.md"
 PRE_HEAD = PR_DIR / ".pre_head"
+# The ONE repo this project pushes to. Commits are blocked if origin points anywhere else.
+PROJECT_REPO = "ahmad-7c/customer-support-agent"
 WORK_BRANCH = "developing"
 BASE_BRANCH = "main"
 
@@ -87,3 +89,10 @@ def run(args: list[str], *, timeout: int = 600) -> subprocess.CompletedProcess[s
 
 def git(*args: str) -> str:
     return run(["git", *args]).stdout.strip()
+
+
+def origin_repo() -> str:
+    """'owner/name' of the origin remote, from an https or ssh URL ('' if there is none)."""
+    url = git("remote", "get-url", "origin")
+    match = re.search(r"github\.com[/:]([^/]+/[^/]+?)(?:\.git)?/?$", url)
+    return match.group(1).lower() if match else ""

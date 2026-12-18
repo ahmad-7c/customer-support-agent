@@ -28,6 +28,13 @@ def repo(tmp_path: Path) -> Path:
     git(tmp_path, "init", "-q", "-b", "developing")
     git(tmp_path, "config", "user.email", "test@example.com")
     git(tmp_path, "config", "user.name", "test")
+    git(
+        tmp_path,
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/ahmad-7c/customer-support-agent.git",
+    )
     (tmp_path / "README.md").write_text("x\n")
     git(tmp_path, "add", "README.md")
     git(tmp_path, COMMIT.split()[1], "-q", "-m", "init")
@@ -64,6 +71,26 @@ def test_blocks_commits_outside_developing(repo: Path) -> None:
     result = run_guard(repo, f'{COMMIT} -m "feat: x"')
     assert result.returncode == 2
     assert "developing" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/ahmad-7c/support-agent.git",
+        "git@github.com:someone-else/customer-support-agent.git",
+    ],
+)
+def test_blocks_commits_when_origin_is_not_the_project_repo(repo: Path, url: str) -> None:
+    git(repo, "remote", "set-url", "origin", url)
+    result = run_guard(repo, f'{COMMIT} -m "feat: x"')
+    assert result.returncode == 2
+    assert "ahmad-7c/customer-support-agent" in result.stderr
+
+
+def test_accepts_ssh_form_of_the_project_repo(repo: Path) -> None:
+    git(repo, "remote", "set-url", "origin", "git@github.com:ahmad-7c/customer-support-agent.git")
+    result = run_guard(repo, f'{COMMIT} -m "feat: x"')
+    assert "origin" not in result.stderr  # blocked later (nothing staged), not by the remote check
 
 
 @pytest.mark.parametrize("name", [".env", ".env.local", "config/.env.production"])

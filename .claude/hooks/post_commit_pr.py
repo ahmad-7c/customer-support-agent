@@ -18,6 +18,7 @@ from _common import (
     PR_BODY,
     PR_DIR,
     PRE_HEAD,
+    PROJECT_REPO,
     WORK_BRANCH,
     bash_command,
     git,
@@ -65,6 +66,8 @@ def main() -> None:
             "gh",
             "pr",
             "list",
+            "--repo",
+            PROJECT_REPO,
             "--head",
             WORK_BRANCH,
             "--base",
@@ -80,7 +83,9 @@ def main() -> None:
 
     if open_prs:
         number, url = open_prs.split(" ", 1)
-        result = run(["gh", "pr", "comment", number, "--body-file", str(PR_BODY)])
+        result = run(
+            ["gh", "pr", "comment", number, "--repo", PROJECT_REPO, "--body-file", str(PR_BODY)]
+        )
         action = f"PR #{number} was still open, so this milestone was added as a comment: {url}"
     else:
         result = run(
@@ -88,6 +93,8 @@ def main() -> None:
                 "gh",
                 "pr",
                 "create",
+                "--repo",
+                PROJECT_REPO,
                 "--base",
                 BASE_BRANCH,
                 "--head",

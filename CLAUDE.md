@@ -61,7 +61,7 @@ uv run pre-commit install                 # once per clone: git-level secret / .
    (agent/API/data milestones) → `pr-writer` skill writes `.claude/pr/PR_BODY.md` → `git commit`.
 3. `pre_commit_guard.py` blocks the commit unless: on `developing`, no `.env`/secrets staged, PR body
    complete, ruff + mypy + unit tests green.
-4. `post_commit_pr.py` pushes and opens the PR to `main` (or comments on the open one).
+4. `post_commit_pr.py` pushes to **ahmad-7c/customer-support-agent only** and opens the PR to `main` (or comments on the open one). The guard blocks commits if `origin` points to any other repo.
 
 ## Skills → model (each runs in its own subagent)
 | Skill | Model | Use for |

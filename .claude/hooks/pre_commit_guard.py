@@ -19,11 +19,13 @@ from _common import (
     PR_BODY,
     PR_DIR,
     PRE_HEAD,
+    PROJECT_REPO,
     REQUIRED_SECTIONS,
     WORK_BRANCH,
     bash_command,
     git,
     is_git_commit,
+    origin_repo,
     read_hook_input,
     run,
 )
@@ -62,6 +64,12 @@ def main() -> None:
     branch = git("rev-parse", "--abbrev-ref", "HEAD")
     if branch != WORK_BRANCH:
         block(f"commits go on '{WORK_BRANCH}', not '{branch}'. Run: git switch {WORK_BRANCH}")
+
+    if origin_repo() != PROJECT_REPO.lower():
+        block(
+            f"origin is '{origin_repo() or 'missing'}', but this project pushes only to "
+            f"{PROJECT_REPO}. Run: git remote set-url origin https://github.com/{PROJECT_REPO}.git"
+        )
 
     # `git commit -a` stages tracked changes at commit time; include them in the scan.
     staged = [p for p in git("diff", "--cached", "--name-only").splitlines() if p]
