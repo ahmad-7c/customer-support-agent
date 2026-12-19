@@ -1,0 +1,66 @@
+[project]
+name = "support-agent"
+version = "0.1.0"
+description = "E-commerce customer support agent: FastAPI + OpenAI Agents SDK (Gemini, Groq fallback) + Postgres/pgvector"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic-settings>=2.6",
+    "sqlalchemy>=2.1.10",
+    "alembic>=1.20.1",
+    "psycopg[binary]>=3.3.10",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pre-commit>=4.0",
+    "httpx2>=2.18.1",
+    "faker>=40.83.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/support_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+    "integration: needs a real Postgres (docker compose up -d db)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# E/F: errors, I: import order, B: likely bugs, S: security (bandit), UP: modern syntax,
+# SIM: simplifications, T20: no stray print(), N: naming.
+select = ["E", "F", "I", "B", "S", "UP", "SIM", "T20", "N"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["support_agent"]
+
+[tool.ruff.lint.per-file-ignores]
+# assert is how pytest works; hooks are CLI scripts that print to the terminal on purpose
+"tests/**" = ["S101"]
+# hook tests run fixed git/python commands inside a throwaway repo
+"tests/test_hooks.py" = ["S101", "S603", "S607"]
+".claude/hooks/**" = ["T20", "S603", "S607"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+files = ["src", "tests"]
+mypy_path = "src"
+plugins = ["pydantic.mypy"]

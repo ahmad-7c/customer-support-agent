@@ -1,0 +1,32 @@
+# Git-level hooks: protect EVERY commit, including ones you make by hand outside Claude.
+# Install once:  uv run pre-commit install
+repos:
+  - repo: local
+    hooks:
+      - id: forbid-env-files
+        name: never commit .env files
+        entry: ".env files must never be committed (only .env.example)"
+        language: fail
+        files: '(^|/)\.env(\..+)?$'
+        exclude: '(^|/)\.env\.example$'
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.7
+    hooks:
+      - id: ruff
+      - id: ruff-format
