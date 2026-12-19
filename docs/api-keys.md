@@ -8,28 +8,26 @@ All keys go **only** in your local `.env` (git-ignored). Never paste them in cod
 | `GROQ_API_KEY` | <https://console.groq.com/keys> → "Create API Key" | Free tier, no card | M4 (fallback model) |
 | `OLLAMA_API_KEY` *(optional)* | <https://ollama.com/settings/keys> (sign in) | Small free quota | M4 (last-resort fallback) |
 | `COHERE_API_KEY` *(optional)* | <https://dashboard.cohere.com/api-keys> | Trial key | M3 (reranking; skipped without it) |
-| `WHATSAPP_*` | Meta for Developers, see below | Free test number | M8 |
+| `WASENDER_API_KEY`, `WASENDER_WEBHOOK_SECRET` | WaSenderAPI dashboard, see below | 3-day trial, then $6/month | M8 |
 
-## WhatsApp Cloud API (M8)
+## WhatsApp via WaSenderAPI (M8)
 
-1. Create a Meta developer account at <https://developers.facebook.com> and verify it.
-2. **My Apps → Create app → Business** type. Add the **WhatsApp** product.
-3. Meta gives you a **free test phone number** and a WhatsApp Business Account.
-   On *WhatsApp → API Setup* copy:
-   - **Phone number ID** → `WHATSAPP_PHONE_NUMBER_ID`
-   - **Temporary access token** (expires in 24 h) → `WHATSAPP_ACCESS_TOKEN`
-4. Add up to 5 of your own phone numbers as allowed recipients (test mode only talks to them).
-5. **App settings → Basic → App secret** → `WHATSAPP_APP_SECRET` (we use it to check the
-   `X-Hub-Signature-256` signature on every webhook, so fake requests are rejected).
-6. Invent a random string for `WHATSAPP_VERIFY_TOKEN` (Meta sends it back once when you register the webhook).
-7. For a token that does not expire: Meta Business Settings → **System users** → generate a token
-   with `whatsapp_business_messaging` permission.
-8. The webhook needs a public HTTPS URL; locally we will use a tunnel (e.g. `cloudflared`) in M8.
+WaSenderAPI links a normal WhatsApp number by QR code (like WhatsApp Web). No Meta business
+verification, but it is **unofficial**: WhatsApp can ban the number if it gets spam reports.
 
-**Cost:** the test number is free. Customer-initiated replies (service messages) are free up to Meta's
-monthly allowance (Meta announced 1,000 free service messages per number per month from
-October 2026); template (business-initiated) messages are paid. Check Meta's pricing page before going live:
-<https://developers.facebook.com/docs/whatsapp/pricing>.
+1. Use a **dedicated number** for the store (spare SIM + WhatsApp Business app), never your personal one.
+2. Sign up at <https://wasenderapi.com> (3-day free trial, then Basic $6/month for 1 number).
+   Tip: start the trial only when M8 is ready, the trial allows just 1 message/minute and 50/day.
+3. Dashboard → create a **session** → scan the QR code with the store phone.
+4. Copy the session **API key** (Bearer token) → `WASENDER_API_KEY`.
+5. In the session settings **generate a Webhook Secret** → `WASENDER_WEBHOOK_SECRET` (required: our
+   server rejects every webhook without it).
+6. Webhook URL: set it in M8 to `https://<your-tunnel>/webhooks/whatsapp` and subscribe **only** to
+   `messages-personal.received` (one-to-one chats; no groups, no own messages).
+7. If a key ever leaks: regenerate it in the dashboard and update `.env`.
+
+Privacy: WaSenderAPI sees message content (its privacy policy says it collects it). That is the
+trade-off for skipping Meta; the AI models still never see raw PII (agent-safety rule 8).
 
 ## `.env` variable names
 
@@ -40,8 +38,6 @@ GROQ_API_KEY=
 OLLAMA_API_KEY=
 COHERE_API_KEY=
 OPENAI_AGENTS_DISABLE_TRACING=1
-WHATSAPP_ACCESS_TOKEN=
-WHATSAPP_PHONE_NUMBER_ID=
-WHATSAPP_APP_SECRET=
-WHATSAPP_VERIFY_TOKEN=
+WASENDER_API_KEY=
+WASENDER_WEBHOOK_SECRET=
 ```

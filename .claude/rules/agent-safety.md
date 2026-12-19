@@ -16,7 +16,13 @@
    a policy, price or date.
 6. **Escalate** on: explicit request, repeated failure, strong negative sentiment, legal/safety
    topics, or any request outside policy.
-7. **Webhooks** (WhatsApp) are accepted only with a valid signature (`X-Hub-Signature-256`).
+7. **Webhooks** (WhatsApp via WaSenderAPI). WaSenderAPI sends a plain shared secret in
+   `X-Webhook-Signature` (no HMAC, no replay protection), so we add the missing protection ourselves:
+   the secret is required (app refuses to start the channel without it), compared with
+   `hmac.compare_digest`, wrong/missing → 401; only `messages-personal.received` is handled; `fromMe`
+   and group messages are ignored; each message id is processed once (stored in Postgres); events older
+   than 5 minutes are dropped. Reply 200 fast and process in the background. The bot only replies to
+   customers who wrote first: no outbound marketing (ban risk, and WaSenderAPI's terms require consent).
 8. **The model never sees raw PII.** Gemini's free tier may be read by human reviewers and used to
    improve Google's products, and its terms say not to send personal information. Before any text
    reaches any model provider (Gemini, Groq, Ollama Cloud), emails, phone numbers, addresses and names are replaced with placeholders

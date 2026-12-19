@@ -22,7 +22,7 @@ itself runs on the OpenAI Agents SDK with Gemini, falling back to Groq.)
 | Actions | `request_refund` / `request_cancellation` / `request_address_change` → **pending approval** only |
 | Escalation | on request, repeated failure, angry customer, legal/safety, out-of-policy |
 | Memory | conversations persisted in Postgres per channel user |
-| Channels | web chat widget (SSE) · WhatsApp Cloud API (if access is available) |
+| Channels | web chat widget (SSE) · WhatsApp via WaSenderAPI (owner's choice; unofficial, see agent-safety rule 7) |
 
 ## Architecture
 ```
@@ -85,7 +85,7 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 | `store-backend` | sonnet | commerce services + routes |
 | `knowledge-base` | opus | RAG port from DocuMind, eval, gate calibration |
 | `agent-core` | opus | OpenAI Agents SDK agent, tools, PII masking, fallback, guardrails |
-| `channel-integration` | sonnet | web chat, WhatsApp |
+| `channel-integration` | sonnet | web chat, WhatsApp (WaSenderAPI) |
 | `security-audit` | opus | adversarial review before commit |
 | `pr-writer` | haiku | plain-language PR description |
 
@@ -98,5 +98,5 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 - [ ] **M5** Conversation memory
 - [ ] **M6** Escalation + human approval queue + admin page
 - [ ] **M7** Web chat: streaming API + widget
-- [ ] **M8** WhatsApp Cloud API channel (skip and document if Meta access isn't available)
+- [ ] **M8** WhatsApp channel via WaSenderAPI: `messages-personal.received` webhook (shared secret, dedupe, ignore `fromMe`/groups), replies via `/api/send-message` with a rate-limited send queue
 - [ ] **M9** Hardening: rate limits, injection/PII tests, eval set, production config

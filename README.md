@@ -11,4 +11,4 @@ An AI customer support agent for an e-commerce brand that runs its **own commerc
 > explains what was built, why, and how it is secured.
 
 **Setup keys:** see [docs/api-keys.md](docs/api-keys.md) for where to get each API key (Gemini, Groq,
-optional Ollama Cloud and Cohere, WhatsApp Cloud API) and the `.env` variable names.
+optional Ollama Cloud and Cohere, WhatsApp via WaSenderAPI) and the `.env` variable names.
