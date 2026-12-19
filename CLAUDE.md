@@ -44,19 +44,24 @@ itself runs on the OpenAI Agents SDK with Gemini, falling back to Groq.)
 |---|---|---|---|
 | Support agent (reasoning + tools) | Gemini Flash via OpenAI Agents SDK (free tier) | `GEMINI_API_KEY` | M4 |
 | Agent fallback (rate limit / 5xx / timeout) | Groq `llama-3.3-70b-versatile` (free tier) | `GROQ_API_KEY` | M4 |
+| Last-resort fallback (optional, off without a key) | Ollama Cloud `gpt-oss:120b` via `https://ollama.com/v1` (small free quota) | `OLLAMA_API_KEY` | M4 |
 | KB embeddings | Gemini `gemini-embedding-001` (free tier) | `GEMINI_API_KEY` | M3 |
 | Rerank (optional) | Cohere `rerank-v3.5` (free trial) or passthrough | `COHERE_API_KEY` | M3 |
 | Escalation signals, eval judge | Gemini Flash-Lite (free tier), PII masked first | `GEMINI_API_KEY` | M6, M9 |
 
 **Free-tier privacy:** Gemini's free tier may be read by human reviewers and used by Google, and its terms
 say not to send personal information. So the model never sees raw customer PII (agent-safety rule 8).
-Groq keeps no inference data by default (abuse logs up to 30 days). Tracing to OpenAI is disabled.
+Groq keeps no inference data by default (abuse logs up to 30 days). Ollama Cloud states zero data retention
+and no training. Tracing to OpenAI is disabled.
 
 ## Commands
 ```bash
 uv sync                                   # install (venv: see .claude/settings.local.json)
 docker compose up -d db                   # Postgres + pgvector on 127.0.0.1:5432
-uv run pytest                             # all tests (integration needs the db)
+uv run alembic upgrade head               # create/upgrade tables (reads DATABASE_URL via Settings)
+uv run python -m support_agent.db.seed    # fake, deterministic, idempotent demo data
+uv run pytest                             # all tests (integration needs the db and DATABASE_URL,
+                                          # e.g. postgresql+psycopg://user:pw@localhost:5432/support_agent_test)
 uv run pytest -m "not integration"        # unit tests only
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run uvicorn support_agent.api.main:app --reload
@@ -86,10 +91,10 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 
 ## Milestones
 - [x] **M0** Repo, environment, rules, hooks, skills, CI
-- [ ] **M1** Database: commerce schema (customers, products, inventory, orders, items, shipments, returns, refunds), Alembic, seed data
+- [x] **M1** Database: commerce schema (customers, products, inventory, orders, items, shipments, returns, refunds), Alembic, seed data
 - [ ] **M2** Store backend: service layer + `/store` API
 - [ ] **M3** Knowledge base: port DocuMind retrieval core, store policies, golden-set eval
-- [ ] **M4** Agent core: OpenAI Agents SDK agent on Gemini with Groq fallback, PII masking, read tools, customer verification, guardrails
+- [ ] **M4** Agent core: OpenAI Agents SDK agent on Gemini with Groq (then optional Ollama Cloud) fallback, PII masking, read tools, customer verification, guardrails
 - [ ] **M5** Conversation memory
 - [ ] **M6** Escalation + human approval queue + admin page
 - [ ] **M7** Web chat: streaming API + widget
