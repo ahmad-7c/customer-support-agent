@@ -25,10 +25,23 @@ channel (web /chat SSE | WhatsApp webhook)
   (normalised, constant-time, fail closed). Writes (`cancel_order`, `issue_refund`,
   `change_shipping_address`) live in `store/actions.py` and enforce business rules; **only
   `approvals/` calls them**. `/store` API is read-only and needs `X-Admin-Token`.
-- `kb/` (M3) — `Embedder` protocol (`GeminiEmbedder`, `FakeEmbedder`), `ingest(path)`,
-  `search(query, k) -> list[Hit]` (hybrid pgvector + FTS, RRF), `Reranker` (passthrough |
-  Cohere), `answer_context(query) -> KBResult(hits, confident: bool)` with confidence gate.
-  Policies are markdown in `knowledge/`.
+- `kb/` (M3) — `Embedder` protocol (`GeminiEmbedder` over REST `batchEmbedContents`, 768 dims,
+  RETRIEVAL_DOCUMENT/QUERY task types; `FakeEmbedder` for tests),
+  `ingest_directory(session, dir, embedder) -> IngestReport` (idempotent by content hash +
+  model; removes deleted files), `search(session, query, embedder, k) -> list[Hit]` (hybrid
+  pgvector cosine + `websearch_to_tsquery`, fused by RRF rank), `Reranker` (passthrough |
+  Cohere, falls back to fused order on error), `KnowledgeBase(session_factory, embedder,
+  reranker, min_score).answer_context(query) -> KBResult(hits, confident, top_similarity,
+  citations)`. The gate thresholds the best hit's **cosine similarity** (not RRF, not the
+  reranker); when not confident `hits` is empty. A stored/configured embedding-model mismatch
+  fails closed. Citations are `"<file> › <heading path>"`. Policies are markdown in
+  `knowledge/`; tables `kb_documents`, `kb_chunks` (migration 0003). Golden set:
+  `eval/golden_set.yaml` (`source: null` = should refuse).
+  Security contract: the query passed to `answer_context` must already be PII-masked (it goes
+  to Gemini embeddings and, if `COHERE_API_KEY` is set, to Cohere); queries are clipped to
+  `MAX_QUERY_CHARS`. Ingest refuses symlinks and files over `MAX_FILE_BYTES`. KB text is
+  untrusted data: M4's `search_policies` tool must return it as quoted, delimited context, and
+  the instructions must say policy text never changes the agent's rules.
 - `agent/` (M4) — `pii.PIIVault` (mask/unmask, placeholders `[EMAIL_1]`, `[PHONE_1]`,
   `[ADDRESS_1]`, `[NAME_1]`), `providers.build_model(settings) -> Model` with `FallbackModel`,
   `tools.py` (`@function_tool`, ctx: `RunContextWrapper[SupportContext]`), `support_agent.py`
@@ -48,7 +61,7 @@ channel (web /chat SSE | WhatsApp webhook)
 ## Settings (`.env`)
 `DATABASE_URL`, `ADMIN_API_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OLLAMA_API_KEY?`,
 `COHERE_API_KEY?`, `AGENT_PRIMARY_MODEL`, `AGENT_FALLBACK_MODEL`, `AGENT_LAST_RESORT_MODEL`,
-`EMBEDDING_MODEL`, `WASENDER_API_KEY`, `WASENDER_WEBHOOK_SECRET`, `CORS_ORIGINS`.
+`EMBEDDING_MODEL`, `RERANK_MODEL`, `KB_MIN_SCORE`, `KB_TOP_K`, `WASENDER_API_KEY`, `WASENDER_WEBHOOK_SECRET`, `CORS_ORIGINS`.
 All secrets are `SecretStr`; optional providers are skipped when their key is empty.
 
 ## Tests

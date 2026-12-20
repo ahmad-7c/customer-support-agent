@@ -65,3 +65,26 @@ def test_api_docs_are_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.delenv("API_DOCS_ENABLED", raising=False)
     assert ApiSettings(_env_file=None).api_docs_enabled is False
+
+
+def test_blank_provider_keys_mean_not_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    from support_agent.config import Settings
+
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.setenv("GEMINI_API_KEY", "  ")
+    monkeypatch.setenv("COHERE_API_KEY", "")
+    s = Settings(_env_file=None)
+    assert s.gemini_api_key is None and s.cohere_api_key is None
+    assert s.embedding_model == "gemini-embedding-001"
+    assert 0.0 < s.kb_min_score < 1.0
+
+
+def test_gemini_key_is_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
+    from support_agent.config import Settings
+
+    monkeypatch.setenv("DATABASE_URL", URL)
+    monkeypatch.setenv("GEMINI_API_KEY", "gem-secret-value-123")
+    s = Settings(_env_file=None)
+    assert (
+        "gem-secret-value-123" not in repr(s) and "gem-secret-value-123" not in s.model_dump_json()
+    )

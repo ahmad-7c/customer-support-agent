@@ -12,6 +12,9 @@ dependencies = [
     "sqlalchemy>=2.1.10",
     "alembic>=1.20.1",
     "psycopg[binary]>=3.3.10",
+    "httpx2>=2.18.1",
+    "pgvector>=0.4",
+    "pyyaml>=6.0",
 ]
 
 [dependency-groups]
@@ -20,8 +23,8 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "pre-commit>=4.0",
-    "httpx2>=2.18.1",
     "faker>=40.83.0",
+    "types-pyyaml>=6.0.12.20261220",
 ]
 
 [build-system]
@@ -64,3 +67,8 @@ strict = true
 files = ["src", "tests"]
 mypy_path = "src"
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# pgvector ships no type information
+module = ["pgvector", "pgvector.*"]
+ignore_missing_imports = true

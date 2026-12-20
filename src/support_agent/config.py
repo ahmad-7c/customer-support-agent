@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_ADMIN_TOKEN_LENGTH = 16
@@ -22,6 +22,25 @@ class Settings(ApiSettings):
 
     database_url: SecretStr
     admin_api_token: SecretStr | None = None
+
+    # Knowledge base (M3). Optional providers are skipped when their key is blank.
+    gemini_api_key: SecretStr | None = None
+    cohere_api_key: SecretStr | None = None
+    embedding_model: str = "gemini-embedding-001"
+    rerank_model: str = "rerank-v3.5"
+    # Confidence gate: cosine similarity (vector leg) the best hit must reach. Starting value
+    # measured on DocuMind with gemini-embedding-001 (0.5594); re-measure on this store's
+    # policies with `python -m support_agent.kb.eval --calibrate` once GEMINI_API_KEY is set.
+    kb_min_score: float = Field(default=0.56, ge=0.0, le=1.0)
+    kb_top_k: int = Field(default=4, ge=1, le=20)
+
+    @field_validator("gemini_api_key", "cohere_api_key")
+    @classmethod
+    def _blank_key_is_none(cls, value: SecretStr | None) -> SecretStr | None:
+        """`GEMINI_API_KEY=` in `.env` means "not configured", not "an empty key"."""
+        if value is None or not value.get_secret_value().strip():
+            return None
+        return value
 
     @field_validator("admin_api_token")
     @classmethod

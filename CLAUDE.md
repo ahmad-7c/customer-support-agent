@@ -65,6 +65,8 @@ uv run pytest                             # all tests (integration needs the db 
 uv run pytest -m "not integration"        # unit tests only
 uv run ruff check . && uv run ruff format --check . && uv run mypy
 uv run uvicorn support_agent.api.main:app --reload
+uv run python -m support_agent.kb          # ingest knowledge/*.md (needs GEMINI_API_KEY)
+uv run python -m support_agent.kb.eval --calibrate   # golden-set eval + suggested KB_MIN_SCORE
 uv run pre-commit install                 # once per clone: git-level secret / .env guard
 ```
 
@@ -93,7 +95,7 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 - [x] **M0** Repo, environment, rules, hooks, skills, CI
 - [x] **M1** Database: commerce schema (customers, products, inventory, orders, items, shipments, returns, refunds), Alembic, seed data
 - [x] **M2** Store backend: service layer + `/store` API
-- [ ] **M3** Knowledge base: port DocuMind retrieval core, store policies, golden-set eval
+- [x] **M3** Knowledge base: port DocuMind retrieval core, store policies, golden-set eval
 - [ ] **M4** Agent core: OpenAI Agents SDK agent on Gemini with Groq (then optional Ollama Cloud) fallback, PII masking, read tools, customer verification, guardrails
 - [ ] **M5** Conversation memory
 - [ ] **M6** Escalation + human approval queue + admin page
