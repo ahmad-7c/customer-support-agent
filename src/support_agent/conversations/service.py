@@ -29,7 +29,7 @@ import uuid
 import weakref
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from pydantic import SecretStr
 from sqlalchemy import func, select
@@ -174,6 +174,33 @@ class ConversationService:
             )
             reply = await self._agent.reply(ctx, text, session=session)
             return await asyncio.to_thread(self._finish_turn, turn, reply, ctx)
+
+    def history(
+        self, channel: str, external_user_id: str, limit: int = 100
+    ) -> list[tuple[str, str, datetime]]:
+        """(role, text, time) of the customer's active conversation, oldest first.
+
+        Only the conversation of this exact channel user id is read (by keyed hash), so one
+        customer can never see another's messages. Empty when there is no active conversation.
+        """
+        key = self.user_key(external_user_id)
+        with self._factory() as db:
+            conv_id = db.scalars(
+                select(Conversation.id).where(
+                    Conversation.channel == channel,
+                    Conversation.user_key == key,
+                    Conversation.status.in_(ACTIVE_STATUSES),
+                )
+            ).first()
+            if conv_id is None:
+                return []
+            rows = db.execute(
+                select(Message.role, Message.content, Message.created_at)
+                .where(Message.conversation_id == conv_id)
+                .order_by(Message.created_at.desc())
+                .limit(limit)
+            ).all()
+        return [(role, content, at) for role, content, at in reversed(rows)]
 
     # --- sync database work (runs in a worker thread) ------------------------------------------
 

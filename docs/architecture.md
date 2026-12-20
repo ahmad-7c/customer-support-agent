@@ -111,8 +111,21 @@ admin page /admin/ui ─► /admin/* (X-Admin-Token)                            
   public static content with a strict CSP (`default-src 'self'`, no inline script, no eval,
   `frame-ancestors 'none'`); the page keeps the token in `sessionStorage` only and builds the
   DOM with `textContent` (customer text is never parsed as HTML).
-- `channels/` (M7, M8) — thin adapters to `handle_message`. Web: `POST /chat` (SSE),
-  `/widget.js`, demo page `/`. WhatsApp: WaSenderAPI per agent-safety rule 7.
+- `channels/` (M7, M8) — thin adapters to `handle_message`. WhatsApp (M8): WaSenderAPI per
+  agent-safety rule 7.
+  **Web (M7, done):** `api/wiring.get_conversation_service` is the lazy composition root
+  (settings → engine, KB with Gemini embeddings + optional Cohere rerank, `build_models` →
+  `FallbackModel` → agent → `ConversationService`), cached per app; missing keys log the names
+  and answer 503. `POST /chat` `{client_id, message}` streams SSE `status` → one `message`
+  (sent only after the agent and guardrails finished, never partial tokens) → `done`, with
+  keep-alive comments; any error becomes a fixed apology. `GET /chat/history` (id in the `X-Client-Id` header, never the URL) returns
+  the active conversation (customer, assistant and `human_agent` messages, `no-store`); the
+  widget polls it every 5 s while open so human replies show up. `client_id` is a random
+  22-64 char url-safe string made in the browser (`crypto.getRandomValues`), hashed server-side.
+  Sliding-window limits (`WEB_RATE_LIMIT_PER_MINUTE`, default 20) per client id and per IP,
+  state per app, `X-Forwarded-For` ignored, 429 + `Retry-After`. CORS (`CORS_ORIGINS`, JSON
+  list, default none) applies to `/chat*` only, never `/admin`. `/`, `/widget.js`, `/widget.css`
+  are static with a strict CSP and `nosniff`; the widget builds DOM with `textContent` only.
 - M9 — rate limits, logging PII filter, Dockerfile + compose `app` service, eval set,
   real-key smoke test script.
 

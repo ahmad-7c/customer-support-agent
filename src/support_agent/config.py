@@ -16,6 +16,11 @@ class ApiSettings(BaseSettings):
     # /docs, /redoc and /openapi.json map every admin route, so they are opt-in.
     api_docs_enabled: bool = False
 
+    # Web chat (M7). Origins allowed to call /chat from a browser (JSON list in .env); empty means
+    # same-origin only. Never applies to /admin. Requests per minute per client id and per IP.
+    cors_origins: list[str] = Field(default_factory=list)
+    web_rate_limit_per_minute: int = Field(default=20, ge=1, le=600)
+
 
 class Settings(ApiSettings):
     """Secrets are `SecretStr`, so they never show up in repr, str or JSON dumps."""

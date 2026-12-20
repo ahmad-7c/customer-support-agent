@@ -17,3 +17,12 @@ measure retrieval with `uv run python -m support_agent.kb.eval --calibrate`
 
 **Setup keys:** see [docs/api-keys.md](docs/api-keys.md) for where to get each API key (Gemini, Groq,
 optional Ollama Cloud and Cohere, WhatsApp via WaSenderAPI) and the `.env` variable names.
+
+**Web chat:** start the database (`docker compose up -d db`), put `GEMINI_API_KEY` (or
+`GROQ_API_KEY`) and `USER_KEY_SECRET` (random, 16+ characters) in `.env`, run
+`uv run uvicorn support_agent.api.main:app --reload` and open <http://127.0.0.1:8000/>. The
+demo "Harbor & Pine" storefront has the chat button in the corner. To embed the widget on
+another site add `<script src="https://YOUR-API/widget.js" defer></script>` and list that
+site in `CORS_ORIGINS` (a JSON list, e.g. `["https://shop.example.com"]`). Limit per minute:
+`WEB_RATE_LIMIT_PER_MINUTE` (default 20). Staff reply to escalated chats at `/admin/ui`; the
+customer sees those replies within about 5 seconds.

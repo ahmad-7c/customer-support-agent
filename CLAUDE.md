@@ -100,6 +100,6 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 - [x] **M4** Agent core: OpenAI Agents SDK agent on Gemini with Groq (then optional Ollama Cloud) fallback, PII masking, read tools, customer verification, guardrails
 - [x] **M5** Conversation memory
 - [x] **M6** Escalation + human approval queue + admin page
-- [ ] **M7** Web chat: streaming API + widget
+- [x] **M7** Web chat: streaming API + widget
 - [ ] **M8** WhatsApp channel via WaSenderAPI: `messages-personal.received` webhook (shared secret, dedupe, ignore `fromMe`/groups), replies via `/api/send-message` with a rate-limited send queue
 - [ ] **M9** Hardening: rate limits, injection/PII tests, eval set, production config
