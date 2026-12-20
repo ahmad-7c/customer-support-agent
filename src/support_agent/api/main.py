@@ -1,15 +1,32 @@
 """FastAPI application entry point.
 
 Run locally:  uv run uvicorn support_agent.api.main:app --reload
+Set `API_DOCS_ENABLED=true` in `.env` to get the interactive docs at /docs.
 """
 
 from fastapi import FastAPI
 
-# docs_url stays on for development; it will be gated behind config before deployment (M9).
-app = FastAPI(title="Customer Support Agent", version="0.1.0")
+from support_agent.api.store_routes import router as store_router
+from support_agent.config import ApiSettings
 
 
-@app.get("/health", tags=["ops"])
-def health() -> dict[str, str]:
-    """Liveness check. Deliberately touches nothing external, so it is fast and can't leak."""
-    return {"status": "ok"}
+def create_app(*, docs_enabled: bool) -> FastAPI:
+    """Docs are off unless enabled: they list every admin route for anyone who asks."""
+    application = FastAPI(
+        title="Customer Support Agent",
+        version="0.1.0",
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
+    application.include_router(store_router)
+
+    @application.get("/health", tags=["ops"])
+    def health() -> dict[str, str]:
+        """Liveness check. Deliberately touches nothing external, so it is fast and can't leak."""
+        return {"status": "ok"}
+
+    return application
+
+
+app = create_app(docs_enabled=ApiSettings().api_docs_enabled)

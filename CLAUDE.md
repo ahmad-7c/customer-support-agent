@@ -92,7 +92,7 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 ## Milestones
 - [x] **M0** Repo, environment, rules, hooks, skills, CI
 - [x] **M1** Database: commerce schema (customers, products, inventory, orders, items, shipments, returns, refunds), Alembic, seed data
-- [ ] **M2** Store backend: service layer + `/store` API
+- [x] **M2** Store backend: service layer + `/store` API
 - [ ] **M3** Knowledge base: port DocuMind retrieval core, store policies, golden-set eval
 - [ ] **M4** Agent core: OpenAI Agents SDK agent on Gemini with Groq (then optional Ollama Cloud) fallback, PII masking, read tools, customer verification, guardrails
 - [ ] **M5** Conversation memory

@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from tests.db.conftest import alembic_config
+from tests.conftest import alembic_config
 
 pytestmark = pytest.mark.integration
 

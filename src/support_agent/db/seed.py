@@ -178,6 +178,7 @@ def _seed_orders(
                     status="delivered" if delivered else "in_transit",
                     shipped_at=placed_at + timedelta(days=1),
                     delivered_at=placed_at + timedelta(days=4) if delivered else None,
+                    eta=None if delivered else placed_at + timedelta(days=5),
                 )
             )
             report.add("shipments")

@@ -36,6 +36,7 @@ class Shipment(UUIDPrimaryKey, CreatedAt, Base):
     status: Mapped[str] = mapped_column(String(20))
     shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    eta: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     order: Mapped[Order] = relationship(back_populates="shipments")
 

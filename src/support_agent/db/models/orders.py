@@ -9,6 +9,7 @@ from support_agent.db.base import Base, CreatedAt, UUIDPrimaryKey
 from support_agent.db.models.customers import Address, Customer
 
 if TYPE_CHECKING:
+    from support_agent.db.models.catalog import Product
     from support_agent.db.models.fulfilment import Shipment
 
 ORDER_STATUSES = (
@@ -77,3 +78,4 @@ class OrderItem(UUIDPrimaryKey, Base):
     unit_price_cents: Mapped[int] = mapped_column(Integer)
 
     order: Mapped[Order] = relationship(back_populates="items")
+    product: Mapped["Product"] = relationship()

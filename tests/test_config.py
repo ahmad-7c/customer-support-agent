@@ -36,3 +36,32 @@ def test_get_settings_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:
         assert get_settings() is get_settings()
     finally:
         get_settings.cache_clear()
+
+
+def _admin_settings(token: str) -> Any:
+    from pydantic import SecretStr
+
+    from support_agent.config import Settings
+
+    return Settings(database_url=SecretStr(URL), admin_api_token=SecretStr(token), _env_file=None)
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+def test_blank_admin_token_means_disabled(blank: str) -> None:
+    """`ADMIN_API_TOKEN=` copied from .env.example must not let an empty header in."""
+    assert _admin_settings(blank).admin_api_token is None
+
+
+def test_short_admin_token_is_rejected() -> None:
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError) as exc:
+        _admin_settings("short-token")
+    assert "short-token" not in str(exc.value)
+
+
+def test_api_docs_are_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    from support_agent.config import ApiSettings
+
+    monkeypatch.delenv("API_DOCS_ENABLED", raising=False)
+    assert ApiSettings(_env_file=None).api_docs_enabled is False
