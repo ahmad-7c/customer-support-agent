@@ -15,6 +15,7 @@ dependencies = [
     "httpx2>=2.18.1",
     "pgvector>=0.4",
     "pyyaml>=6.0",
+    "openai-agents>=0.28.0",
 ]
 
 [dependency-groups]
@@ -60,11 +61,13 @@ known-first-party = ["support_agent"]
 # hook tests run fixed git/python commands inside a throwaway repo
 "tests/test_hooks.py" = ["S101", "S603", "S607"]
 ".claude/hooks/**" = ["T20", "S603", "S607"]
+# manual real-key smoke test: printing to the terminal is its whole job
+"scripts/**" = ["T20"]
 
 [tool.mypy]
 python_version = "3.13"
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
 mypy_path = "src"
 plugins = ["pydantic.mypy"]
 

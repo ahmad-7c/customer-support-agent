@@ -42,11 +42,23 @@ channel (web /chat SSE | WhatsApp webhook)
   `MAX_QUERY_CHARS`. Ingest refuses symlinks and files over `MAX_FILE_BYTES`. KB text is
   untrusted data: M4's `search_policies` tool must return it as quoted, delimited context, and
   the instructions must say policy text never changes the agent's rules.
-- `agent/` (M4) — `pii.PIIVault` (mask/unmask, placeholders `[EMAIL_1]`, `[PHONE_1]`,
-  `[ADDRESS_1]`, `[NAME_1]`), `providers.build_model(settings) -> Model` with `FallbackModel`,
-  `tools.py` (`@function_tool`, ctx: `RunContextWrapper[SupportContext]`), `support_agent.py`
-  (`build_agent()`, instructions say user text is data), guardrails, `AgentService.reply(...)`.
-  Tracing disabled at import of the agent package.
+- `agent/` (M4) — tracing disabled at import of the package.
+  `pii.PIIVault`: `mask` / `unmask` / `resolve` / `kind_of` / `register_name`, stable numbered
+  placeholders `[EMAIL_n]`, `[PHONE_n]`, `[ADDRESS_n]`, `[NAME_n]`, `to_dict` / `from_dict` for
+  M5 persistence. `providers`: `build_models(settings) -> [(name, Model)]` (gemini, groq,
+  ollama; keyless ones skipped; `OpenAIChatCompletionsModel` + `AsyncOpenAI(base_url, timeout,
+  max_retries)`), `build_model(settings) -> FallbackModel` (falls back on 429 / 5xx / timeout /
+  connection only, streaming only before the first event; `AllProvidersFailed`;
+  `last_provider`). `context.SupportContext(session_factory, kb, vault, conversation_id,
+  verified_orders, failed_verifications)`. `tools`: `search_policies` (KB text in delimited
+  "UNTRUSTED" blocks with citations, or `NO_CONFIDENT_ANSWER`), `verify_customer` (placeholder
+  resolved server-side, per order, max 3 failures per conversation), `get_order_status`,
+  `track_shipment` (verified orders only, dates not timestamps, output re-masked); each wraps a
+  testable `*_impl(ctx, ...)`. `guardrails`: input length (blocking, runs before the model),
+  output "claims a completed action" check; both deterministic, no LLM call.
+  `support_agent.build_agent(model)`. `service.AgentService(agent, max_turns).reply(ctx, text)`
+  masks, runs, un-masks and turns every failure into a safe reply offering a human.
+  The action tools and `escalate_to_human` arrive with the approval queue in M6.
 - `conversations/` (M5) — tables `conversations`, `messages`, `pii_vault_entries`; agent
   history through an SDK `Session` scoped to the conversation (masked items only).
 - `approvals/` + `escalations` (M6) — `approval_requests` (kind, order_id, payload, status
@@ -62,6 +74,8 @@ channel (web /chat SSE | WhatsApp webhook)
 `DATABASE_URL`, `ADMIN_API_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OLLAMA_API_KEY?`,
 `COHERE_API_KEY?`, `AGENT_PRIMARY_MODEL`, `AGENT_FALLBACK_MODEL`, `AGENT_LAST_RESORT_MODEL`,
 `EMBEDDING_MODEL`, `RERANK_MODEL`, `KB_MIN_SCORE`, `KB_TOP_K`, `WASENDER_API_KEY`, `WASENDER_WEBHOOK_SECRET`, `CORS_ORIGINS`.
+Optional with defaults: `GEMINI_BASE_URL`, `GROQ_BASE_URL`, `OLLAMA_BASE_URL`,
+`AGENT_REQUEST_TIMEOUT_SECONDS` (30), `AGENT_PROVIDER_MAX_RETRIES` (1), `AGENT_MAX_TURNS` (6).
 All secrets are `SecretStr`; optional providers are skipped when their key is empty.
 
 ## Tests

@@ -34,7 +34,22 @@ class Settings(ApiSettings):
     kb_min_score: float = Field(default=0.56, ge=0.0, le=1.0)
     kb_top_k: int = Field(default=4, ge=1, le=20)
 
-    @field_validator("gemini_api_key", "cohere_api_key")
+    # Agent (M4). Tried in order: primary (Gemini), fallback (Groq), last resort (Ollama Cloud).
+    # A provider whose key is blank is skipped. Model ids and URLs are config, never code.
+    groq_api_key: SecretStr | None = None
+    ollama_api_key: SecretStr | None = None
+    agent_primary_model: str = "gemini-3.8-flash"
+    agent_fallback_model: str = "llama-3.3-70b-versatile"
+    agent_last_resort_model: str = "gpt-oss:120b"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    ollama_base_url: str = "https://ollama.com/v1"
+    agent_request_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    # Retries inside one provider (openai client) before falling back to the next provider.
+    agent_provider_max_retries: int = Field(default=1, ge=0, le=5)
+    agent_max_turns: int = Field(default=6, ge=1, le=20)
+
+    @field_validator("gemini_api_key", "cohere_api_key", "groq_api_key", "ollama_api_key")
     @classmethod
     def _blank_key_is_none(cls, value: SecretStr | None) -> SecretStr | None:
         """`GEMINI_API_KEY=` in `.env` means "not configured", not "an empty key"."""
