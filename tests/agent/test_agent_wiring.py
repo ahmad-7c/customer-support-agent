@@ -2,7 +2,16 @@
 
 from tests.agent.fakes import FakeModel, Say
 
-EXPECTED_TOOLS = {"search_policies", "verify_customer", "get_order_status", "track_shipment"}
+EXPECTED_TOOLS = {
+    "search_policies",
+    "verify_customer",
+    "get_order_status",
+    "track_shipment",
+    "request_refund",
+    "request_cancellation",
+    "request_address_change",
+    "escalate_to_human",
+}
 
 
 def test_tracing_is_disabled_on_import() -> None:
@@ -13,14 +22,14 @@ def test_tracing_is_disabled_on_import() -> None:
     assert agents.tracing.get_trace_provider()._disabled is True  # type: ignore[attr-defined]  # noqa: SLF001
 
 
-def test_agent_has_exactly_our_four_function_tools() -> None:
+def test_agent_has_exactly_our_eight_function_tools() -> None:
     from agents import FunctionTool
 
     from support_agent.agent.support_agent import build_agent
 
     agent = build_agent(FakeModel([Say("hi")]))
     assert {t.name for t in agent.tools} == EXPECTED_TOOLS
-    assert len(agent.tools) == 4
+    assert len(agent.tools) == 8
     assert all(isinstance(t, FunctionTool) for t in agent.tools)  # no hosted tools
     assert agent.handoffs == []
 

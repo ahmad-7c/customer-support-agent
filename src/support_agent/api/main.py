@@ -2,10 +2,13 @@
 
 Run locally:  uv run uvicorn support_agent.api.main:app --reload
 Set `API_DOCS_ENABLED=true` in `.env` to get the interactive docs at /docs.
+The staff admin page (approvals, escalations, human replies) is at /admin/ui.
 """
 
 from fastapi import FastAPI
 
+from support_agent.api.admin_routes import router as admin_router
+from support_agent.api.admin_routes import ui_router as admin_ui_router
 from support_agent.api.store_routes import router as store_router
 from support_agent.config import ApiSettings
 
@@ -20,6 +23,8 @@ def create_app(*, docs_enabled: bool) -> FastAPI:
         openapi_url="/openapi.json" if docs_enabled else None,
     )
     application.include_router(store_router)
+    application.include_router(admin_router)
+    application.include_router(admin_ui_router)
 
     @application.get("/health", tags=["ops"])
     def health() -> dict[str, str]:

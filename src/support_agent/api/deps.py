@@ -1,4 +1,4 @@
-"""FastAPI dependencies: database session and admin-token auth."""
+"""FastAPI dependencies: database session, admin-token auth, human-reply notifier."""
 
 import hmac
 from collections.abc import Iterator
@@ -9,6 +9,7 @@ from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session, sessionmaker
 
 from support_agent.config import Settings, get_settings
+from support_agent.conversations.notifier import NoopNotifier, Notifier
 from support_agent.db.session import make_session_factory
 
 
@@ -32,3 +33,11 @@ def require_admin(
     expected = settings.admin_api_token.get_secret_value().encode()
     if x_admin_token is None or not hmac.compare_digest(x_admin_token.encode(), expected):
         raise HTTPException(status_code=401, detail="Invalid or missing admin token")
+
+
+_NOOP_NOTIFIER = NoopNotifier()
+
+
+def get_notifier() -> Notifier:
+    """Delivers human replies to the customer's channel; channels override this (M7, M8)."""
+    return _NOOP_NOTIFIER

@@ -106,8 +106,13 @@ def test_failed_verifications_persist_and_limit_holds_across_turns(world: World)
     for i in range(1, 4):
         _send(svc, f"order {world.order_number} email wrong{i}@example.com")
     assert world.scalar("SELECT failed_verifications FROM conversations") == 3
+    # M6: the third failure escalates (repeated failure), so a human owns the chat now and the
+    # model is not called again; the right details, too late, still verify nothing.
+    calls = model.calls
     _send(svc, f"order {world.order_number} email {world.email}")  # the right one, too late
-    assert TOO_MANY_ATTEMPTS in model.seen[-1]
+    assert model.calls == calls
+    assert TOO_MANY_ATTEMPTS not in model.everything_seen  # the limit was never even reached
+    assert world.scalar("SELECT status FROM conversations") == "escalated"
     assert world.scalar("SELECT verified_orders FROM conversations") in ([], None)
 
 

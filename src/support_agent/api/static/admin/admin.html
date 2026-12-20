@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Support desk - admin</title>
+  <link rel="stylesheet" href="/admin/ui/admin.css">
+</head>
+<body>
+  <header>
+    <h1>Support desk</h1>
+    <form id="login" autocomplete="off">
+      <label for="token">Admin token</label>
+      <input id="token" type="password" required minlength="16" autocomplete="off">
+      <label for="staff">Your name</label>
+      <input id="staff" type="text" required maxlength="64" autocomplete="off">
+      <button type="submit">Sign in</button>
+    </form>
+    <div id="session" hidden>
+      Signed in as <strong id="staff-name"></strong>
+      <button id="refresh" type="button">Refresh</button>
+      <button id="logout" type="button">Sign out</button>
+    </div>
+  </header>
+  <p id="status" role="status" aria-live="polite"></p>
+  <main id="desk" hidden>
+    <section>
+      <h2>Pending approvals</h2>
+      <p class="hint">Approving runs the action on the store immediately. Check the order first.</p>
+      <table>
+        <thead>
+          <tr><th>Created</th><th>Order</th><th>Kind</th><th>Details</th><th>Customer reason</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="approvals"></tbody>
+      </table>
+    </section>
+    <section>
+      <h2>Open escalations</h2>
+      <table>
+        <thead>
+          <tr><th>Created</th><th>Channel</th><th>Reason</th><th>Conversation</th></tr>
+        </thead>
+        <tbody id="escalations"></tbody>
+      </table>
+    </section>
+    <section id="conversation" hidden>
+      <h2>Conversation <span id="conversation-id"></span></h2>
+      <ol id="transcript"></ol>
+      <form id="reply-form">
+        <label for="reply-text">Reply as a human agent</label>
+        <textarea id="reply-text" required maxlength="4000" rows="3"></textarea>
+        <button type="submit">Send reply</button>
+        <button id="resolve" type="button">Resolve and hand back to the AI agent</button>
+      </form>
+    </section>
+  </main>
+  <script src="/admin/ui/admin.js"></script>
+</body>
+</html>

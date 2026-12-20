@@ -8,15 +8,22 @@ Rules in `.claude/rules/` always win over this file.
 channel (web /chat SSE | WhatsApp webhook)
   └─► conversations.handle_message(channel, external_user_id, text)        # M5
         ├─ load/create Conversation + PIIVault (Postgres)
+        ├─ escalated? fixed "a human has this chat" reply, no model           # M5
+        ├─ escalation.detect_triggers(raw text) → escalate, no model          # M6
         ├─ masked = vault.mask(text)                                         # M4
-        ├─ escalation triggers on the raw text (keywords, failures)          # M6
         ├─ Runner.run(agent, masked, context=SupportContext, session=...)    # M4/M5
         │     model = FallbackModel([Gemini, Groq, Ollama?])                 # M4
         │     tools = search_policies, verify_customer, get_order_status,
         │             track_shipment, request_refund, request_cancellation,
         │             request_address_change, escalate_to_human
         ├─ reply = vault.unmask(result.final_output)
+        ├─ 3rd failed verification → escalate (repeated_failure)              # M6
         └─ store transcript (raw for humans), return reply
+
+admin page /admin/ui ─► /admin/* (X-Admin-Token)                             # M6
+        ├─ approve → ApprovalService: lock request, run store action, executed|failed
+        ├─ reject, list escalations, transcript
+        └─ human reply (stored as human_agent → Notifier hook) · resolve → chat back to AI
 ```
 
 ## Modules
@@ -58,7 +65,12 @@ channel (web /chat SSE | WhatsApp webhook)
   output "claims a completed action" check; both deterministic, no LLM call.
   `support_agent.build_agent(model)`. `service.AgentService(agent, max_turns).reply(ctx, text, session=None)`
   masks, runs, un-masks and turns every failure into a safe reply offering a human.
-  The action tools and `escalate_to_human` arrive with the approval queue in M6.
+  Action tools (M6) `request_refund(order, reason, amount_cents=None → all still refundable)`,
+  `request_cancellation(order, reason)`, `request_address_change(order, [ADDRESS_n])` require a
+  verified order and only INSERT a `pending` `approval_request` (duplicate pending → the same
+  reference); the address placeholder is resolved server-side and the raw address never goes
+  back to the model. `escalate_to_human(reason)` (unknown reason → `agent_decision`). The agent
+  package never imports `store.actions`.
 - `conversations/` (M5) — `ConversationService(session_factory, agent_service, kb,
   user_key_secret=, idle_hours=24, max_items=40).handle_message(channel, external_user_id, text)
   -> str` is the only entry point for channels. Customers are found by `user_key` =
@@ -76,10 +88,29 @@ channel (web /chat SSE | WhatsApp webhook)
   starting at a user turn, `get_items(limit=n)` exactly the newest n; every string is re-masked
   with the vault before it is stored. Sync DB work runs via `asyncio.to_thread`; turns of one
   customer are serialised by an in-process lock (multi-worker locking is M9).
-- `approvals/` + `escalations` (M6) — `approval_requests` (kind, order_id, payload, status
-  pending→approved/rejected→executed/failed, decided_by, timestamps); approving runs the
-  store action in the same transaction. `escalations` (conversation, reason, status).
-  Admin API `/admin/*` + static admin page, all behind `ADMIN_API_TOKEN`.
+- `approvals/` + `escalation` (M6) — tables (migration 0005): `approval_requests`
+  (conversation, order, kind refund/cancellation/address_change, payload jsonb,
+  customer_reason, status pending→executed|failed|rejected, decided_by, decision_note, error,
+  decided_at; partial unique index: one `pending` per order + kind) and `escalations`
+  (conversation, reason customer_request/legal_safety/negative_sentiment/repeated_failure/
+  out_of_policy/agent_decision, status open→resolved; one `open` per conversation).
+  `approvals.service.ApprovalService(session_factory)`: `list(status)`, `approve(id, by)`,
+  `reject(id, by, note)`. Approve locks the row (`SELECT … FOR UPDATE`) and runs the store
+  action in the same transaction, so a request executes at most once; `ActionNotAllowed` rolls
+  back to a savepoint and records `failed` + `error`. Decided requests raise
+  `ApprovalStateError`, unknown ids `ApprovalNotFound`. Address payloads are
+  "line1[, line2], city, postal code, CC"; anything shorter fails cleanly.
+  `escalation.detect_triggers(text)`: deterministic rules (legal/safety > explicit human request
+  > strong negative sentiment, two signals needed), run before the model; `escalate(db, id,
+  reason)` is idempotent and marks the conversation `escalated`.
+  `conversations.desk.HumanDesk(session_factory, notifier)`: escalations, transcript, human
+  reply (`human_agent` message, then `Notifier.human_reply(channel, conversation_id, text)`;
+  `NoopNotifier` by default via the `get_notifier` dependency, channels override it in M7/M8),
+  resolve (closes open escalations, conversation back to `open`).
+  `/admin/*` JSON routes need `X-Admin-Token`; `/admin/ui` (+ `admin.js`, `admin.css`) is
+  public static content with a strict CSP (`default-src 'self'`, no inline script, no eval,
+  `frame-ancestors 'none'`); the page keeps the token in `sessionStorage` only and builds the
+  DOM with `textContent` (customer text is never parsed as HTML).
 - `channels/` (M7, M8) — thin adapters to `handle_message`. Web: `POST /chat` (SSE),
   `/widget.js`, demo page `/`. WhatsApp: WaSenderAPI per agent-safety rule 7.
 - M9 — rate limits, logging PII filter, Dockerfile + compose `app` service, eval set,

@@ -32,7 +32,8 @@ TOO_LONG_REPLY = (
 )
 ACTION_REPLY = (
     "I can't make changes to orders myself. A human on our team reviews refunds, "
-    "cancellations and address changes, and I can pass your request on to them."
+    "cancellations and address changes; any request I file for you stays pending until they "
+    "decide."
 )
 FAILURE_REPLY = (
     "Sorry, I'm having trouble answering right now. Please try again in a moment, "

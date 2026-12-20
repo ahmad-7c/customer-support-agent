@@ -4,10 +4,19 @@ import hmac
 import logging
 import re
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from support_agent.db.models import Customer, Inventory, Order, OrderItem, Product, Return, Shipment
+from support_agent.db.models import (
+    Customer,
+    Inventory,
+    Order,
+    OrderItem,
+    Product,
+    Refund,
+    Return,
+    Shipment,
+)
 from support_agent.store.errors import OrderNotFound, ProductNotFound
 from support_agent.store.schemas import (
     OrderItemOut,
@@ -23,6 +32,8 @@ ORDER_NUMBER_PATTERN = r"^ORD-[0-9]{6}$"
 _ORDER_NUMBER = re.compile(ORDER_NUMBER_PATTERN)
 _MIN_PHONE_DIGITS = 7
 MAX_PAGE_SIZE = 100
+# Refunds in these states count against what is still refundable on an order.
+COUNTED_REFUND_STATUSES = ("pending", "approved", "processed")
 
 
 def _digits(value: str) -> str:
@@ -81,6 +92,20 @@ class StoreService:
             ship_to_city=address.city,
             ship_to_country=address.country,
         )
+
+    def refundable_cents(self, order_number: str) -> int:
+        """Order total minus refunds already counted against it (never negative)."""
+        order = self._session.scalars(
+            select(Order).where(Order.order_number == order_number)
+        ).one_or_none()
+        if order is None:
+            raise OrderNotFound(order_number)
+        already = self._session.scalar(
+            select(func.coalesce(func.sum(Refund.amount_cents), 0)).where(
+                Refund.order_id == order.id, Refund.status.in_(COUNTED_REFUND_STATUSES)
+            )
+        )
+        return max(0, order.total_cents - int(already or 0))
 
     def get_shipments(self, order_number: str) -> list[ShipmentOut]:
         return [_shipment_out(s) for s in self._order(order_number).shipments]

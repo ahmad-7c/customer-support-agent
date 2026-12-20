@@ -20,7 +20,7 @@ itself runs on the OpenAI Agents SDK with Gemini, falling back to Groq.)
 | Answer policy questions | RAG over `knowledge/*.md` with citations; confidence gate → "I don't know" + offer a human |
 | Order help | Look up order / shipment after verifying order number + email or phone |
 | Actions | `request_refund` / `request_cancellation` / `request_address_change` → **pending approval** only |
-| Escalation | on request, repeated failure, angry customer, legal/safety, out-of-policy |
+| Escalation | on request, repeated failure, angry customer, legal/safety, out-of-policy (deterministic rules before the model, plus the `escalate_to_human` tool) · admin page `/admin/ui` for approvals, escalations and human replies |
 | Memory | conversations persisted in Postgres per channel user |
 | Channels | web chat widget (SSE) · WhatsApp via WaSenderAPI (owner's choice; unofficial, see agent-safety rule 7) |
 
@@ -47,7 +47,7 @@ itself runs on the OpenAI Agents SDK with Gemini, falling back to Groq.)
 | Last-resort fallback (optional, off without a key) | Ollama Cloud `gpt-oss:120b` via `https://ollama.com/v1` (small free quota) | `OLLAMA_API_KEY` | M4 |
 | KB embeddings | Gemini `gemini-embedding-001` (free tier) | `GEMINI_API_KEY` | M3 |
 | Rerank (optional) | Cohere `rerank-v3.5` (free trial) or passthrough | `COHERE_API_KEY` | M3 |
-| Escalation signals, eval judge | Gemini Flash-Lite (free tier), PII masked first | `GEMINI_API_KEY` | M6, M9 |
+| Eval judge | Gemini Flash-Lite (free tier), PII masked first | `GEMINI_API_KEY` | M9 |
 
 **Free-tier privacy:** Gemini's free tier may be read by human reviewers and used by Google, and its terms
 say not to send personal information. So the model never sees raw customer PII (agent-safety rule 8).
@@ -99,7 +99,7 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 - [x] **M3** Knowledge base: port DocuMind retrieval core, store policies, golden-set eval
 - [x] **M4** Agent core: OpenAI Agents SDK agent on Gemini with Groq (then optional Ollama Cloud) fallback, PII masking, read tools, customer verification, guardrails
 - [x] **M5** Conversation memory
-- [ ] **M6** Escalation + human approval queue + admin page
+- [x] **M6** Escalation + human approval queue + admin page
 - [ ] **M7** Web chat: streaming API + widget
 - [ ] **M8** WhatsApp channel via WaSenderAPI: `messages-personal.received` webhook (shared secret, dedupe, ignore `fromMe`/groups), replies via `/api/send-message` with a rate-limited send queue
 - [ ] **M9** Hardening: rate limits, injection/PII tests, eval set, production config

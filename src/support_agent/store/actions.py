@@ -5,11 +5,11 @@ from sqlalchemy.orm import Session
 
 from support_agent.db.models import Address, Order, Refund
 from support_agent.store.errors import ActionNotAllowed, OrderNotFound
+from support_agent.store.service import COUNTED_REFUND_STATUSES
 
 _CANCELLABLE = {"pending", "paid", "processing"}
 _ADDRESS_CHANGEABLE = {"pending", "paid", "processing"}
 _REFUNDABLE = {"paid", "processing", "shipped", "delivered"}
-_COUNTED_REFUND_STATUSES = ("pending", "approved", "processed")
 
 
 def _locked_order(session: Session, order_number: str) -> Order:
@@ -37,7 +37,7 @@ def issue_refund(session: Session, order_number: str, amount_cents: int, reason:
         raise ActionNotAllowed(f"order cannot be refunded in status '{order.status}'")
     already = session.scalar(
         select(func.coalesce(func.sum(Refund.amount_cents), 0)).where(
-            Refund.order_id == order.id, Refund.status.in_(_COUNTED_REFUND_STATUSES)
+            Refund.order_id == order.id, Refund.status.in_(COUNTED_REFUND_STATUSES)
         )
     )
     if (already or 0) + amount_cents > order.total_cents:

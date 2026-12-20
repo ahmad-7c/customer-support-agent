@@ -1,5 +1,6 @@
 """All models; importing this package registers every table on `Base.metadata`."""
 
+from support_agent.db.models.approvals import ApprovalRequest, Escalation
 from support_agent.db.models.catalog import Inventory, Product
 from support_agent.db.models.conversations import (
     AgentSessionItem,
@@ -15,8 +16,10 @@ from support_agent.db.models.orders import Order, OrderItem
 __all__ = [
     "Address",
     "AgentSessionItem",
+    "ApprovalRequest",
     "Conversation",
     "Customer",
+    "Escalation",
     "Inventory",
     "KBChunk",
     "KBDocument",

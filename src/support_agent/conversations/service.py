@@ -5,7 +5,9 @@ One customer turn:
    or start one. An `open` conversation idle longer than `idle_hours` is closed first.
 2. Save the customer's raw message for staff (`messages`), before anything can fail.
 3. Escalated conversation: a human owns it now, so reply with a fixed note and call no model.
-4. Otherwise restore the PII vault, verified orders and failed-verification count, run the agent
+4. Escalation trigger in the message (asks for a human, legal/safety topic, strong anger; see
+   `support_agent.escalation`): escalate and answer with a fixed hand-off note, no model call.
+5. Otherwise restore the PII vault, verified orders and failed-verification count, run the agent
    with a `PostgresAgentSession` (masked history only), then save the new state and the reply.
 
 Turns of one customer are serialised in this process, so two quick messages cannot interleave
@@ -13,8 +15,10 @@ their vault or history writes.
 
 A message longer than the agent accepts is answered with a fixed note before any of this: only a
 capped copy is stored, and nothing reaches the model or its history (where it would be replayed
-on every later turn). Failed verification attempts of the last 24 hours follow the customer into
-a new conversation, so starting a fresh chat does not reset the 3-attempt limit.
+on every later turn). A turn that brings the failed verifications to the limit escalates the
+conversation (repeated failure) and answers with the hand-off note. Failed verification attempts
+of the last 24 hours follow the customer into a new conversation, so starting a fresh chat does
+not reset the 3-attempt limit.
 """
 
 import asyncio
@@ -37,6 +41,7 @@ from support_agent.agent.context import SupportContext
 from support_agent.agent.guardrails import MAX_INPUT_CHARS
 from support_agent.agent.pii import PLACEHOLDER, PIIVault
 from support_agent.agent.service import TOO_LONG_REPLY, AgentService
+from support_agent.agent.tools import MAX_VERIFICATION_ATTEMPTS
 from support_agent.conversations.session import DEFAULT_MAX_ITEMS, PostgresAgentSession
 from support_agent.db.models.conversations import (
     ACTIVE_STATUSES,
@@ -45,6 +50,7 @@ from support_agent.db.models.conversations import (
     Message,
     PIIVaultEntry,
 )
+from support_agent.escalation import detect_triggers, escalate
 from support_agent.kb.service import KnowledgeBase
 
 logger = logging.getLogger(__name__)
@@ -57,6 +63,9 @@ TRUNCATED_MARK = " [truncated]"
 ESCALATED_REPLY = (
     "Thanks for your message. A human agent from our team has this conversation now and "
     "will reply here as soon as they can."
+)
+HANDOFF_REPLY = (
+    "I'm connecting you with a human agent from our team. They will reply here as soon as they can."
 )
 
 
@@ -140,13 +149,17 @@ class ConversationService:
                 logger.info(
                     "conversation %s: message too long, no model call", turn.conversation_id
                 )
-                await asyncio.to_thread(self._finish_turn, turn, TOO_LONG_REPLY, None)
-                return TOO_LONG_REPLY
+                return await asyncio.to_thread(self._finish_turn, turn, TOO_LONG_REPLY, None)
             turn = await asyncio.to_thread(self._begin_turn, channel, key, text)
             if turn.status == "escalated":
                 logger.info("conversation %s: escalated, no model call", turn.conversation_id)
-                await asyncio.to_thread(self._finish_turn, turn, ESCALATED_REPLY, None)
-                return ESCALATED_REPLY
+                return await asyncio.to_thread(self._finish_turn, turn, ESCALATED_REPLY, None)
+            reason = detect_triggers(text)
+            if reason is not None:
+                logger.info(
+                    "conversation %s: escalation trigger, no model call", turn.conversation_id
+                )
+                return await asyncio.to_thread(self._finish_turn, turn, HANDOFF_REPLY, None, reason)
             vault = restore_vault(turn.vault_entries)
             ctx = SupportContext(
                 session_factory=self._factory,
@@ -160,8 +173,7 @@ class ConversationService:
                 self._factory, turn.conversation_id, max_items=self._max_items, redact=vault.mask
             )
             reply = await self._agent.reply(ctx, text, session=session)
-            await asyncio.to_thread(self._finish_turn, turn, reply, ctx)
-            return reply
+            return await asyncio.to_thread(self._finish_turn, turn, reply, ctx)
 
     # --- sync database work (runs in a worker thread) ------------------------------------------
 
@@ -233,18 +245,26 @@ class ConversationService:
             db.commit()
         return turn
 
-    def _finish_turn(self, turn: _Turn, reply: str, ctx: SupportContext | None) -> None:
+    def _finish_turn(
+        self,
+        turn: _Turn,
+        reply: str,
+        ctx: SupportContext | None,
+        escalate_reason: str | None = None,
+    ) -> str:
+        """Save the turn's state and reply; returns the reply the customer gets."""
         with self._factory() as db:
             conv = db.get(Conversation, turn.conversation_id, with_for_update=True)
             if conv is None:  # deleted by staff while the model was answering
-                return
+                return reply
             if ctx is not None:
                 # Only ever grow: a verified order stays verified, failures never reset mid-chat.
                 # Failures are added as this turn's delta, so a concurrent turn's are not lost.
                 conv.verified_orders = sorted(set(conv.verified_orders or []) | ctx.verified_orders)
-                conv.failed_verifications += max(
-                    0, ctx.failed_verifications - turn.failed_verifications
-                )
+                new_failures = max(0, ctx.failed_verifications - turn.failed_verifications)
+                conv.failed_verifications += new_failures
+                if new_failures and conv.failed_verifications >= MAX_VERIFICATION_ATTEMPTS:
+                    escalate_reason, reply = "repeated_failure", HANDOFF_REPLY
                 new_entries = [
                     {"conversation_id": conv.id, "placeholder": p, "value": v}
                     for p, v in ctx.vault.to_dict()["entries"].items()
@@ -254,4 +274,8 @@ class ConversationService:
                     db.execute(insert(PIIVaultEntry).values(new_entries).on_conflict_do_nothing())
             db.add(Message(conversation_id=conv.id, role="assistant", content=reply))
             conv.last_message_at = db.execute(select(func.now())).scalar_one()
+            db.flush()
+            if escalate_reason is not None:
+                escalate(db, conv.id, escalate_reason)
             db.commit()
+        return reply
