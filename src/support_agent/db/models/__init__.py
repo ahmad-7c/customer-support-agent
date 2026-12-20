@@ -12,6 +12,7 @@ from support_agent.db.models.customers import Address, Customer
 from support_agent.db.models.fulfilment import Refund, Return, Shipment
 from support_agent.db.models.knowledge import KBChunk, KBDocument
 from support_agent.db.models.orders import Order, OrderItem
+from support_agent.db.models.whatsapp import WhatsAppContact, WhatsAppEvent
 
 __all__ = [
     "Address",
@@ -31,4 +32,6 @@ __all__ = [
     "Refund",
     "Return",
     "Shipment",
+    "WhatsAppContact",
+    "WhatsAppEvent",
 ]

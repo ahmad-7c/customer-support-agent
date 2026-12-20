@@ -16,6 +16,7 @@ from support_agent.channels.ratelimit import SlidingWindowLimiter
 from support_agent.channels.storefront import router as storefront_router
 from support_agent.channels.web import HISTORY_POLL_FACTOR
 from support_agent.channels.web import router as web_router
+from support_agent.channels.whatsapp import router as whatsapp_router
 from support_agent.config import ApiSettings
 
 
@@ -53,12 +54,14 @@ def create_app(*, docs_enabled: bool, settings: ApiSettings | None = None) -> Fa
     application.state.web_limiters = {
         "chat": SlidingWindowLimiter(per_minute),
         "history": SlidingWindowLimiter(per_minute * HISTORY_POLL_FACTOR),
+        "whatsapp": SlidingWindowLimiter(per_minute),
     }
     application.include_router(store_router)
     application.include_router(admin_router)
     application.include_router(admin_ui_router)
     application.include_router(web_router)
     application.include_router(storefront_router)
+    application.include_router(whatsapp_router)
     if settings.cors_origins:
         application.add_middleware(ChatOnlyCORS, origins=settings.cors_origins)
 

@@ -22,7 +22,7 @@ verification, but it is **unofficial**: WhatsApp can ban the number if it gets s
 4. Copy the session **API key** (Bearer token) → `WASENDER_API_KEY`.
 5. In the session settings **generate a Webhook Secret** → `WASENDER_WEBHOOK_SECRET` (required: our
    server rejects every webhook without it).
-6. Webhook URL: set it in M8 to `https://<your-tunnel>/webhooks/whatsapp` and subscribe **only** to
+6. Webhook URL: `https://<your-tunnel>/webhooks/whatsapp` (see [whatsapp-setup.md](whatsapp-setup.md)); subscribe **only** to
    `messages-personal.received` (one-to-one chats; no groups, no own messages).
 7. If a key ever leaks: regenerate it in the dashboard and update `.env`.
 

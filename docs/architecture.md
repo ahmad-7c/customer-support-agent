@@ -126,6 +126,18 @@ admin page /admin/ui ─► /admin/* (X-Admin-Token)                            
   state per app, `X-Forwarded-For` ignored, 429 + `Retry-After`. CORS (`CORS_ORIGINS`, JSON
   list, default none) applies to `/chat*` only, never `/admin`. `/`, `/widget.js`, `/widget.css`
   are static with a strict CSP and `nosniff`; the widget builds DOM with `textContent` only.
+  **WhatsApp (M8, done):** `POST /webhooks/whatsapp` (`channels/whatsapp.py`) checks
+  `X-Webhook-Signature` with `hmac.compare_digest` before reading the body (503 when no secret is
+  set, 413 over 64 KB), handles only `messages-personal.received`, ignores `fromMe`, groups, blank
+  text, bad phone numbers and events older than `WHATSAPP_MAX_EVENT_AGE_SECONDS`, rate-limits per
+  sender, dedupes on the message id with `INSERT ... ON CONFLICT DO NOTHING` (`whatsapp_events`),
+  answers `200` at once and runs the agent as a background task. The phone (digits only) is the
+  channel user id; the raw number is stored only in `whatsapp_contacts` (keyed hash -> `+number`)
+  so `WhatsAppNotifier` can deliver admin replies. Replies go through `channels/wasender.py`:
+  `WaSenderClient` (Bearer key, 4096-char chunks, one retry on 429 using `retry_after`) behind
+  `SendQueue` (one send at a time, `WHATSAPP_MIN_SEND_INTERVAL_SECONDS` apart). Built lazily in
+  `api/wiring.build_wa_sender`; `deps.get_notifier` returns the WhatsApp notifier when
+  `WASENDER_API_KEY` is set. Setup: [whatsapp-setup.md](whatsapp-setup.md).
 - M9 — rate limits, logging PII filter, Dockerfile + compose `app` service, eval set,
   real-key smoke test script.
 
@@ -133,6 +145,7 @@ admin page /admin/ui ─► /admin/* (X-Admin-Token)                            
 `DATABASE_URL`, `ADMIN_API_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OLLAMA_API_KEY?`,
 `COHERE_API_KEY?`, `AGENT_PRIMARY_MODEL`, `AGENT_FALLBACK_MODEL`, `AGENT_LAST_RESORT_MODEL`,
 `EMBEDDING_MODEL`, `RERANK_MODEL`, `KB_MIN_SCORE`, `KB_TOP_K`, `USER_KEY_SECRET`, `WASENDER_API_KEY`, `WASENDER_WEBHOOK_SECRET`, `CORS_ORIGINS`.
+WhatsApp optional: `WASENDER_BASE_URL`, `WHATSAPP_MIN_SEND_INTERVAL_SECONDS` (5; 60 on the trial), `WHATSAPP_MAX_EVENT_AGE_SECONDS` (300).
 Optional with defaults: `GEMINI_BASE_URL`, `GROQ_BASE_URL`, `OLLAMA_BASE_URL`,
 `AGENT_REQUEST_TIMEOUT_SECONDS` (30), `AGENT_PROVIDER_MAX_RETRIES` (1), `AGENT_MAX_TURNS` (6),
 `CONVERSATION_IDLE_HOURS` (24), `CONVERSATION_MAX_ITEMS` (40). `USER_KEY_SECRET` (random, 16+

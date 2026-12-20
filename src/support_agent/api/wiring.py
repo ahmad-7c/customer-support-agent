@@ -6,6 +6,7 @@ Groq, then Ollama) and the agent. Tests replace `get_conversation_service` with 
 service through `app.dependency_overrides`, so no real AI API is ever called by them.
 """
 
+import asyncio
 import logging
 import threading
 from typing import Annotated
@@ -15,6 +16,7 @@ from fastapi import Depends, HTTPException, Request
 from support_agent.agent.providers import build_model
 from support_agent.agent.service import AgentService
 from support_agent.agent.support_agent import build_agent
+from support_agent.channels.wasender import SendQueue, WaSenderClient
 from support_agent.config import Settings, get_settings
 from support_agent.conversations.service import (
     MIN_USER_KEY_SECRET_LENGTH,
@@ -57,6 +59,21 @@ def build_conversation_service(settings: Settings) -> ConversationService:
         idle_hours=settings.conversation_idle_hours,
         max_items=settings.conversation_max_items,
     )
+
+
+def build_wa_sender(settings: Settings) -> SendQueue:
+    """The real WaSender client behind a rate-limited queue; only called with a key set.
+
+    Must run on the server's event loop (the queue remembers it for thread-side `enqueue`).
+    """
+    if settings.wasender_api_key is None:
+        raise RuntimeError("WASENDER_API_KEY is not set")
+    client = WaSenderClient(
+        settings.wasender_api_key.get_secret_value(), settings.wasender_base_url
+    )
+    queue = SendQueue(client, min_interval_seconds=settings.whatsapp_min_send_interval_seconds)
+    queue.attach(asyncio.get_running_loop())
+    return queue
 
 
 def get_conversation_service(

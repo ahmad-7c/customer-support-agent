@@ -101,5 +101,5 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 - [x] **M5** Conversation memory
 - [x] **M6** Escalation + human approval queue + admin page
 - [x] **M7** Web chat: streaming API + widget
-- [ ] **M8** WhatsApp channel via WaSenderAPI: `messages-personal.received` webhook (shared secret, dedupe, ignore `fromMe`/groups), replies via `/api/send-message` with a rate-limited send queue
+- [x] **M8** WhatsApp channel via WaSenderAPI: `messages-personal.received` webhook (shared secret, dedupe, ignore `fromMe`/groups), replies via `/api/send-message` with a rate-limited send queue
 - [ ] **M9** Hardening: rate limits, injection/PII tests, eval set, production config

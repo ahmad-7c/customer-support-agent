@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session, sessionmaker
 
 from support_agent.config import Settings, get_settings
@@ -38,6 +38,22 @@ def require_admin(
 _NOOP_NOTIFIER = NoopNotifier()
 
 
-def get_notifier() -> Notifier:
-    """Delivers human replies to the customer's channel; channels override this (M7, M8)."""
-    return _NOOP_NOTIFIER
+async def get_notifier(
+    request: Request, settings: Annotated[Settings, Depends(get_settings)]
+) -> Notifier:
+    """Delivers human replies to the customer's channel.
+
+    Web customers poll the transcript, so only WhatsApp needs pushing: with a WaSender key set,
+    replies on WhatsApp conversations are queued to the customer's phone (other channels are
+    left to `WhatsAppNotifier` to skip). Without a key nothing is delivered.
+    """
+    if settings.wasender_api_key is None:
+        return _NOOP_NOTIFIER
+    from support_agent.channels.whatsapp import (
+        WhatsAppNotifier,
+        get_wa_sender,
+        get_wa_session_factory,
+    )
+
+    sender = await get_wa_sender(request, settings)
+    return WhatsAppNotifier(get_wa_session_factory(request, settings), sender)

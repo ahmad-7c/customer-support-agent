@@ -62,8 +62,23 @@ class Settings(ApiSettings):
     # Most history items (messages, tool calls, tool results) replayed to the model per turn.
     conversation_max_items: int = Field(default=40, ge=2, le=200)
 
+    # WhatsApp via WaSenderAPI (M8). The webhook secret is required to accept any webhook; the API
+    # key is required to reply. Trial plans allow 1 message a minute: set the interval to 60.
+    wasender_api_key: SecretStr | None = None
+    wasender_webhook_secret: SecretStr | None = None
+    wasender_base_url: str = "https://www.wasenderapi.com"
+    whatsapp_min_send_interval_seconds: float = Field(default=5.0, ge=0, le=3600)
+    # Webhook events older than this are dropped (replay protection).
+    whatsapp_max_event_age_seconds: int = Field(default=300, ge=1, le=86_400)
+
     @field_validator(
-        "gemini_api_key", "cohere_api_key", "groq_api_key", "ollama_api_key", "user_key_secret"
+        "gemini_api_key",
+        "cohere_api_key",
+        "groq_api_key",
+        "ollama_api_key",
+        "user_key_secret",
+        "wasender_api_key",
+        "wasender_webhook_secret",
     )
     @classmethod
     def _blank_key_is_none(cls, value: SecretStr | None) -> SecretStr | None:
