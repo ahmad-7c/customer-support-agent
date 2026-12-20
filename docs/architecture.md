@@ -56,11 +56,26 @@ channel (web /chat SSE | WhatsApp webhook)
   `track_shipment` (verified orders only, dates not timestamps, output re-masked); each wraps a
   testable `*_impl(ctx, ...)`. `guardrails`: input length (blocking, runs before the model),
   output "claims a completed action" check; both deterministic, no LLM call.
-  `support_agent.build_agent(model)`. `service.AgentService(agent, max_turns).reply(ctx, text)`
+  `support_agent.build_agent(model)`. `service.AgentService(agent, max_turns).reply(ctx, text, session=None)`
   masks, runs, un-masks and turns every failure into a safe reply offering a human.
   The action tools and `escalate_to_human` arrive with the approval queue in M6.
-- `conversations/` (M5) — tables `conversations`, `messages`, `pii_vault_entries`; agent
-  history through an SDK `Session` scoped to the conversation (masked items only).
+- `conversations/` (M5) — `ConversationService(session_factory, agent_service, kb,
+  user_key_secret=, idle_hours=24, max_items=40).handle_message(channel, external_user_id, text)
+  -> str` is the only entry point for channels. Customers are found by `user_key` =
+  HMAC-SHA256(`USER_KEY_SECRET`, channel user id) per channel (web and WhatsApp stay separate;
+  a missing or short secret raises `RuntimeError`). One active (`open`/`escalated`) conversation
+  per channel + user_key (partial unique index); an `open` one idle > `idle_hours` is closed and
+  a new one starts; `escalated` ones wait for staff and get a fixed "a human agent has this
+  conversation" reply with no model call. Per turn the vault, `verified_orders` and
+  `failed_verifications` are restored from Postgres and saved back (they only grow). Tables
+  (migration 0004): `conversations`, `messages` (raw text, roles customer/assistant/human_agent,
+  for staff only, never sent to a model), `pii_vault_entries` (placeholder -> value, PK
+  conversation + placeholder), `agent_session_items` (SDK items as jsonb, masked only, ordered by
+  an identity `seq`). `session.PostgresAgentSession(session_factory, conversation_id, max_items,
+  redact)` implements the SDK `Session` protocol: `get_items()` returns the newest `max_items`
+  starting at a user turn, `get_items(limit=n)` exactly the newest n; every string is re-masked
+  with the vault before it is stored. Sync DB work runs via `asyncio.to_thread`; turns of one
+  customer are serialised by an in-process lock (multi-worker locking is M9).
 - `approvals/` + `escalations` (M6) — `approval_requests` (kind, order_id, payload, status
   pending→approved/rejected→executed/failed, decided_by, timestamps); approving runs the
   store action in the same transaction. `escalations` (conversation, reason, status).
@@ -73,9 +88,11 @@ channel (web /chat SSE | WhatsApp webhook)
 ## Settings (`.env`)
 `DATABASE_URL`, `ADMIN_API_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OLLAMA_API_KEY?`,
 `COHERE_API_KEY?`, `AGENT_PRIMARY_MODEL`, `AGENT_FALLBACK_MODEL`, `AGENT_LAST_RESORT_MODEL`,
-`EMBEDDING_MODEL`, `RERANK_MODEL`, `KB_MIN_SCORE`, `KB_TOP_K`, `WASENDER_API_KEY`, `WASENDER_WEBHOOK_SECRET`, `CORS_ORIGINS`.
+`EMBEDDING_MODEL`, `RERANK_MODEL`, `KB_MIN_SCORE`, `KB_TOP_K`, `USER_KEY_SECRET`, `WASENDER_API_KEY`, `WASENDER_WEBHOOK_SECRET`, `CORS_ORIGINS`.
 Optional with defaults: `GEMINI_BASE_URL`, `GROQ_BASE_URL`, `OLLAMA_BASE_URL`,
-`AGENT_REQUEST_TIMEOUT_SECONDS` (30), `AGENT_PROVIDER_MAX_RETRIES` (1), `AGENT_MAX_TURNS` (6).
+`AGENT_REQUEST_TIMEOUT_SECONDS` (30), `AGENT_PROVIDER_MAX_RETRIES` (1), `AGENT_MAX_TURNS` (6),
+`CONVERSATION_IDLE_HOURS` (24), `CONVERSATION_MAX_ITEMS` (40). `USER_KEY_SECRET` (random, 16+
+chars) is required once a channel handles messages.
 All secrets are `SecretStr`; optional providers are skipped when their key is empty.
 
 ## Tests

@@ -49,7 +49,17 @@ class Settings(ApiSettings):
     agent_provider_max_retries: int = Field(default=1, ge=0, le=5)
     agent_max_turns: int = Field(default=6, ge=1, le=20)
 
-    @field_validator("gemini_api_key", "cohere_api_key", "groq_api_key", "ollama_api_key")
+    # Conversation memory (M5). The user key secret turns channel user ids (phone numbers) into
+    # keyed hashes before they are stored; required as soon as a channel handles a message.
+    user_key_secret: SecretStr | None = None
+    # A conversation idle this long is closed and the next message starts a fresh one.
+    conversation_idle_hours: float = Field(default=24.0, gt=0, le=24 * 30)
+    # Most history items (messages, tool calls, tool results) replayed to the model per turn.
+    conversation_max_items: int = Field(default=40, ge=2, le=200)
+
+    @field_validator(
+        "gemini_api_key", "cohere_api_key", "groq_api_key", "ollama_api_key", "user_key_secret"
+    )
     @classmethod
     def _blank_key_is_none(cls, value: SecretStr | None) -> SecretStr | None:
         """`GEMINI_API_KEY=` in `.env` means "not configured", not "an empty key"."""

@@ -31,12 +31,12 @@ itself runs on the OpenAI Agents SDK with Gemini, falling back to Groq.)
                                            │  read tools          │ action tools
                                            ▼                      ▼
                                    kb/ (DocuMind RAG)     approvals/ (pending) ──► human ──► store/ executes
-                                   store/ (read)          memory/ (conversations)
+                                   store/ (read)          conversations/ (memory)
                                            └──── PostgreSQL 17 + pgvector ────┘
 ```
 - `src/support_agent/api/` FastAPI app and routes · `store/` custom commerce domain ·
   `kb/` retrieval ported from DocuMind · `agent/` OpenAI Agents SDK agent, tools, PII masking, provider fallback ·
-  `approvals/` human approval queue · `memory/` conversations · `channels/` web + WhatsApp
+  `approvals/` human approval queue · `conversations/` memory · `channels/` web + WhatsApp
 - Config via `pydantic-settings` from `.env`. Model ids live in config, not in code.
 
 ## AI models
@@ -98,7 +98,7 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 - [x] **M2** Store backend: service layer + `/store` API
 - [x] **M3** Knowledge base: port DocuMind retrieval core, store policies, golden-set eval
 - [x] **M4** Agent core: OpenAI Agents SDK agent on Gemini with Groq (then optional Ollama Cloud) fallback, PII masking, read tools, customer verification, guardrails
-- [ ] **M5** Conversation memory
+- [x] **M5** Conversation memory
 - [ ] **M6** Escalation + human approval queue + admin page
 - [ ] **M7** Web chat: streaming API + widget
 - [ ] **M8** WhatsApp channel via WaSenderAPI: `messages-personal.received` webhook (shared secret, dedupe, ignore `fromMe`/groups), replies via `/api/send-message` with a rate-limited send queue

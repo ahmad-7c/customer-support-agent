@@ -16,6 +16,7 @@ from agents import (
     OutputGuardrailTripwireTriggered,
     RunConfig,
     Runner,
+    Session,
 )
 
 from support_agent.agent.context import SupportContext
@@ -52,13 +53,15 @@ class AgentService:
         # belt and braces: tracing is also disabled globally when the package is imported
         self._run_config = RunConfig(tracing_disabled=True, trace_include_sensitive_data=False)
 
-    async def reply(self, ctx: SupportContext, text: str) -> str:
+    async def reply(self, ctx: SupportContext, text: str, session: Session | None = None) -> str:
+        """`session` (M5) gives the model the conversation's earlier, masked turns."""
         masked = ctx.vault.mask(text)
         try:
             result = await Runner.run(
                 self._agent,
                 masked,
                 context=ctx,
+                session=session,
                 max_turns=self._max_turns,
                 run_config=self._run_config,
             )
