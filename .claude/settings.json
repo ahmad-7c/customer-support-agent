@@ -15,7 +15,11 @@
       "Bash(git push origin main*)",
       "Bash(gh pr merge*)",
       "Bash(cat .env*)",
-      "Bash(type .env*)"
+      "Bash(type .env*)",
+      "Bash(docker compose config*)",
+      "Bash(docker-compose config*)",
+      "Bash(printenv*)",
+      "Bash(env)"
     ],
     "allow": [
       "Bash(uv run pytest*)",

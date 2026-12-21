@@ -10,8 +10,13 @@ One customer turn:
 5. Otherwise restore the PII vault, verified orders and failed-verification count, run the agent
    with a `PostgresAgentSession` (masked history only), then save the new state and the reply.
 
-Turns of one customer are serialised in this process, so two quick messages cannot interleave
-their vault or history writes.
+Turns of one customer are serialised, so two quick messages cannot interleave their vault or
+history writes: an asyncio lock inside one process, and a Postgres transaction-level advisory
+lock (`pg_advisory_xact_lock`, keyed by channel + user_key) across processes and servers. The
+advisory lock is held on its own connection for the whole turn, model call included, and is
+released when that transaction ends, even if the worker crashes. Waiting for it is bounded by
+`lock_timeout`, and at most `max_concurrent_turns` turns run at once per process, so lock
+connections can never take the whole pool and starve the turns' own queries.
 
 A message longer than the agent accepts is answered with a fixed note before any of this: only a
 capped copy is stored, and nothing reaches the model or its history (where it would be replayed
@@ -27,12 +32,14 @@ import hmac
 import logging
 import uuid
 import weakref
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from pydantic import SecretStr
 from sqlalchemy import func, select
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -56,6 +63,14 @@ from support_agent.kb.service import KnowledgeBase
 logger = logging.getLogger(__name__)
 
 DEFAULT_IDLE_HOURS = 24.0
+# Turns answered at the same time by one process. Each holds one pooled connection for its
+# advisory lock while the model thinks and briefly needs a second one for its own queries, so
+# this must stay well below the pool (SQLAlchemy default: 5 + 10 overflow = 15) or N turns can
+# each hold one connection and wait forever for another. Further turns queue here instead.
+DEFAULT_MAX_CONCURRENT_TURNS = 6
+# How long a turn waits for another process to finish the same customer's turn (Postgres
+# lock_timeout, milliseconds): longer than a slow model call, short enough to fail, not hang.
+ADVISORY_LOCK_TIMEOUT_MS = 120_000
 MIN_USER_KEY_SECRET_LENGTH = 16
 # Failed verifications this recent still count when the customer starts a new conversation.
 VERIFICATION_FAILURE_WINDOW = timedelta(hours=24)
@@ -78,6 +93,12 @@ class _Turn:
     vault_entries: dict[str, str]
     verified_orders: list[str]
     failed_verifications: int
+
+
+def advisory_lock_id(channel: str, user_key: str) -> int:
+    """A stable signed 64-bit id for `pg_advisory_xact_lock` (one per channel + customer)."""
+    digest = hashlib.sha256(f"conversation:{channel}:{user_key}".encode()).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
 
 
 def restore_vault(entries: dict[str, str]) -> PIIVault:
@@ -105,8 +126,12 @@ class ConversationService:
         user_key_secret: SecretStr | str | None,
         idle_hours: float = DEFAULT_IDLE_HOURS,
         max_items: int = DEFAULT_MAX_ITEMS,
+        max_concurrent_turns: int = DEFAULT_MAX_CONCURRENT_TURNS,
     ) -> None:
+        if max_concurrent_turns < 1:
+            raise ValueError("max_concurrent_turns must be at least 1")
         self._factory = session_factory
+        self._turn_slots = asyncio.Semaphore(max_concurrent_turns)
         self._agent = agent
         self._kb = kb
         secret = (
@@ -142,7 +167,7 @@ class ConversationService:
         if lock is None:
             lock = asyncio.Lock()
             self._locks[f"{channel}:{key}"] = lock
-        async with lock:
+        async with lock, self._turn_slots, self._db_lock(channel, key):
             if len(text) > MAX_INPUT_CHARS:
                 stored = text[:MAX_INPUT_CHARS] + TRUNCATED_MARK
                 turn = await asyncio.to_thread(self._begin_turn, channel, key, stored)
@@ -174,6 +199,26 @@ class ConversationService:
             )
             reply = await self._agent.reply(ctx, text, session=session)
             return await asyncio.to_thread(self._finish_turn, turn, reply, ctx)
+
+    @asynccontextmanager
+    async def _db_lock(self, channel: str, key: str) -> AsyncIterator[None]:
+        """Hold the customer's advisory lock for the turn (other processes wait for it)."""
+        db = await asyncio.to_thread(self._acquire_advisory_lock, advisory_lock_id(channel, key))
+        try:
+            yield
+        finally:
+            await asyncio.to_thread(_release_advisory_lock, db)
+
+    def _acquire_advisory_lock(self, lock_id: int) -> Session:
+        db = self._factory()
+        try:
+            # SET LOCAL: the timeout ends with this transaction, the pooled connection is clean.
+            db.execute(sql_text(f"SET LOCAL lock_timeout = {ADVISORY_LOCK_TIMEOUT_MS}"))
+            db.execute(sql_text("SELECT pg_advisory_xact_lock(:id)"), {"id": lock_id})
+        except BaseException:
+            db.close()
+            raise
+        return db
 
     def history(
         self, channel: str, external_user_id: str, limit: int = 100
@@ -306,3 +351,11 @@ class ConversationService:
                 escalate(db, conv.id, escalate_reason)
             db.commit()
         return reply
+
+
+def _release_advisory_lock(db: Session) -> None:
+    """Ending the lock's transaction releases it; nothing was written on that connection."""
+    try:
+        db.rollback()
+    finally:
+        db.close()

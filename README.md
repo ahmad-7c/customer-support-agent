@@ -15,6 +15,14 @@ An AI customer support agent for an e-commerce brand that runs its **own commerc
 measure retrieval with `uv run python -m support_agent.kb.eval --calibrate`
 (both need `GEMINI_API_KEY`). Only policy text is embedded, never customer data.
 
+**Real testing:** once your keys are in `.env`, follow the ordered checklist in
+[docs/real-testing.md](docs/real-testing.md) (database, seed, knowledge base, calibration, smoke
+test, 5 web-chat conversations, WhatsApp, logs).
+
+**Production-like run:** `docker compose up -d --build app` (multi-stage image, non-root user,
+secrets read from `.env` at run time only; `/health` = alive, `/ready` = database reachable).
+Old closed conversations are purged with `uv run python -m support_agent.maintenance`.
+
 **Setup keys:** see [docs/api-keys.md](docs/api-keys.md) for where to get each API key (Gemini, Groq,
 optional Ollama Cloud and Cohere, WhatsApp via WaSenderAPI) and the `.env` variable names.
 

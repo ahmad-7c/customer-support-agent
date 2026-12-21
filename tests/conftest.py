@@ -8,6 +8,17 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
+def _never_read_real_env_file() -> None:
+    """Tests must never load the owner's real `.env` (it holds live API keys)."""
+    from support_agent.config import ApiSettings, Settings
+
+    for cls in (ApiSettings, Settings):
+        cls.model_config["env_file"] = None
+
+
+_never_read_real_env_file()
+
+
 def guarded_database_url() -> str:
     """DATABASE_URL, but only if it points at a throw-away database whose name ends in `_test`.
 

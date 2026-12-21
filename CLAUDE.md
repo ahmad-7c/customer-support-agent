@@ -69,7 +69,10 @@ uv run python scripts/smoke_test.py          # by hand only: real keys from .env
 uv run python -m support_agent.kb          # ingest knowledge/*.md (needs GEMINI_API_KEY)
 uv run python -m support_agent.kb.eval --calibrate   # golden-set eval + suggested KB_MIN_SCORE
 uv run pre-commit install                 # once per clone: git-level secret / .env guard
+uv run python -m support_agent.maintenance   # retention purge (daily in production)
+docker compose up -d --build app          # production-like container on 127.0.0.1:8000
 ```
+Real-key testing checklist: [docs/real-testing.md](docs/real-testing.md).
 
 ## Workflow (enforced by hooks in `.claude/settings.json`)
 1. Work only on branch `developing`. Never push to `main`, never merge PRs (the owner does).
@@ -102,4 +105,6 @@ uv run pre-commit install                 # once per clone: git-level secret / .
 - [x] **M6** Escalation + human approval queue + admin page
 - [x] **M7** Web chat: streaming API + widget
 - [x] **M8** WhatsApp channel via WaSenderAPI: `messages-personal.received` webhook (shared secret, dedupe, ignore `fromMe`/groups), replies via `/api/send-message` with a rate-limited send queue
-- [ ] **M9** Hardening: rate limits, injection/PII tests, eval set, production config
+- [x] **M9** Hardening: rate limits, injection/PII tests, eval set, production config
+
+**Next:** add your keys and follow [docs/real-testing.md](docs/real-testing.md).

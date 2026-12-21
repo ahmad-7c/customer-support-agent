@@ -87,7 +87,9 @@ admin page /admin/ui ─► /admin/* (X-Admin-Token)                            
   redact)` implements the SDK `Session` protocol: `get_items()` returns the newest `max_items`
   starting at a user turn, `get_items(limit=n)` exactly the newest n; every string is re-masked
   with the vault before it is stored. Sync DB work runs via `asyncio.to_thread`; turns of one
-  customer are serialised by an in-process lock (multi-worker locking is M9).
+  customer are serialised by an in-process asyncio lock plus a Postgres
+  `pg_advisory_xact_lock(advisory_lock_id(channel, user_key))` held on its own connection for
+  the whole turn (M9), so several workers or servers never interleave one customer's turns.
 - `approvals/` + `escalation` (M6) — tables (migration 0005): `approval_requests`
   (conversation, order, kind refund/cancellation/address_change, payload jsonb,
   customer_reason, status pending→executed|failed|rejected, decided_by, decision_note, error,
@@ -128,7 +130,8 @@ admin page /admin/ui ─► /admin/* (X-Admin-Token)                            
   are static with a strict CSP and `nosniff`; the widget builds DOM with `textContent` only.
   **WhatsApp (M8, done):** `POST /webhooks/whatsapp` (`channels/whatsapp.py`) checks
   `X-Webhook-Signature` with `hmac.compare_digest` before reading the body (503 when no secret is
-  set, 413 over 64 KB), handles only `messages-personal.received`, ignores `fromMe`, groups, blank
+  set, 413 over 64 KB; the global M9 `BodySizeLimit` caps every body at `MAX_REQUEST_BYTES` first),
+  handles only `messages-personal.received`, ignores `fromMe`, groups, blank
   text, bad phone numbers and events older than `WHATSAPP_MAX_EVENT_AGE_SECONDS`, rate-limits per
   sender, dedupes on the message id with `INSERT ... ON CONFLICT DO NOTHING` (`whatsapp_events`),
   answers `200` at once and runs the agent as a background task. The phone (digits only) is the
@@ -138,8 +141,27 @@ admin page /admin/ui ─► /admin/* (X-Admin-Token)                            
   `SendQueue` (one send at a time, `WHATSAPP_MIN_SEND_INTERVAL_SECONDS` apart). Built lazily in
   `api/wiring.build_wa_sender`; `deps.get_notifier` returns the WhatsApp notifier when
   `WASENDER_API_KEY` is set. Setup: [whatsapp-setup.md](whatsapp-setup.md).
-- M9 — rate limits, logging PII filter, Dockerfile + compose `app` service, eval set,
-  real-key smoke test script.
+- Hardening (M9) — `logging_setup.configure_logging()` (called by `create_app`, idempotent)
+  puts a `PIIRedactingFilter` on every root and uvicorn handler: emails, phone numbers, API keys
+  (`AIza…`, `gsk_…`, `sk-…`) and long url-safe tokens become `[EMAIL]`/`[PHONE]`/`[SECRET]`
+  (UUIDs stay readable). `api/middleware.py`: `BodySizeLimit` (413 over `MAX_REQUEST_BYTES`,
+  Content-Length checked first, chunked bodies buffered up to the cap and replayed) and
+  `SecurityHeaders` (`nosniff`, `no-referrer`, `X-Frame-Options: DENY` unless the response's
+  own CSP has `frame-ancestors`, as the storefront's does). `require_admin` locks an IP out
+  (429 + `Retry-After`) after `ADMIN_MAX_FAILURES` (10) wrong tokens in `ADMIN_LOCKOUT_SECONDS`
+  (300), per-app `SlidingWindowLimiter`; correct tokens and missing headers never count.
+  `GET /ready` runs `SELECT 1` through `get_db_session` (503 `{"status": "unavailable"}`, no
+  details); `/health` stays dependency-free. `maintenance.purge(db, now, message_days=180,
+  whatsapp_event_days=7)` + CLI `python -m support_agent.maintenance`: deletes `closed`
+  conversations past the window (cascade: messages, vault, agent items, decided approvals) unless
+  they have a `pending` approval or `open` escalation, orphaned `whatsapp_contacts`, and old
+  `whatsapp_events`. PII masker covers one-digit area codes (`+81 3-1234-5678`) and lower-case
+  "i am / this is <first> <last>" (two-three words, none ordinary). Packaging: multi-stage
+  `Dockerfile` (uv, non-root `app` user, `HEALTHCHECK /health`, `--no-proxy-headers`, no `.env`),
+  `.dockerignore`, compose `app` service (`env_file: .env`, waits for a healthy `db`, own
+  `DATABASE_URL` with host `db`, read-only FS, no capabilities, `127.0.0.1:8000`). Security
+  corpora: `tests/security/` (PII formats, prompt injections). Owner checklist:
+  [real-testing.md](real-testing.md).
 
 ## Settings (`.env`)
 `DATABASE_URL`, `ADMIN_API_TOKEN`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `OLLAMA_API_KEY?`,
@@ -148,7 +170,10 @@ admin page /admin/ui ─► /admin/* (X-Admin-Token)                            
 WhatsApp optional: `WASENDER_BASE_URL`, `WHATSAPP_MIN_SEND_INTERVAL_SECONDS` (5; 60 on the trial), `WHATSAPP_MAX_EVENT_AGE_SECONDS` (300).
 Optional with defaults: `GEMINI_BASE_URL`, `GROQ_BASE_URL`, `OLLAMA_BASE_URL`,
 `AGENT_REQUEST_TIMEOUT_SECONDS` (30), `AGENT_PROVIDER_MAX_RETRIES` (1), `AGENT_MAX_TURNS` (6),
-`CONVERSATION_IDLE_HOURS` (24), `CONVERSATION_MAX_ITEMS` (40). `USER_KEY_SECRET` (random, 16+
+`CONVERSATION_IDLE_HOURS` (24), `CONVERSATION_MAX_ITEMS` (40), `MAX_REQUEST_BYTES` (1000000),
+`ADMIN_MAX_FAILURES` (10), `ADMIN_LOCKOUT_SECONDS` (300), `RETENTION_MESSAGE_DAYS` (180),
+`RETENTION_WHATSAPP_EVENT_DAYS` (7). Docker compose also needs `POSTGRES_USER`,
+`POSTGRES_PASSWORD`, `POSTGRES_DB`. `USER_KEY_SECRET` (random, 16+
 chars) is required once a channel handles messages.
 All secrets are `SecretStr`; optional providers are skipped when their key is empty.
 
@@ -156,3 +181,12 @@ All secrets are `SecretStr`; optional providers are skipped when their key is em
 Unit tests never touch the network: fake model (implements the SDK `Model` interface),
 fake embedder, fake HTTP transports. Integration tests use real Postgres (`*_test` DB).
 Real-key checks live in `scripts/smoke_test.py`, run by hand, never in CI.
+
+## Hardening notes (M9)
+- Migration 0007: `approval_requests.conversation_id` is `ON DELETE SET NULL`, so the retention
+  purge never deletes the record of who approved which refund/cancellation.
+- `ConversationService` caps concurrent turns per process (`max_concurrent_turns`, default 6) and
+  uses `SET LOCAL lock_timeout = 120s` on the per-customer advisory lock, so a busy app fails a turn
+  instead of exhausting the DB pool.
+- `BodySizeLimit` has per-path caps: 64 KB for `/webhooks/whatsapp` (before any auth), 1 MB elsewhere.
+- Rate limits and the admin lockout key IPv6 clients by /64.

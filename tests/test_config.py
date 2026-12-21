@@ -88,3 +88,22 @@ def test_gemini_key_is_hidden(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (
         "gem-secret-value-123" not in repr(s) and "gem-secret-value-123" not in s.model_dump_json()
     )
+
+
+def test_settings_errors_never_echo_secret_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A config error must not print values (pydantic shows inputs by default)."""
+    from pydantic import ValidationError
+
+    from support_agent.config import Settings
+
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    with pytest.raises(ValidationError) as info:
+        Settings(_env_file=None, wasender_api_key="leaky-secret-value-123")
+    assert "leaky-secret-value-123" not in str(info.value)
+
+
+def test_tests_never_read_the_real_env_file() -> None:
+    from support_agent.config import ApiSettings, Settings
+
+    assert ApiSettings.model_config.get("env_file") is None
+    assert Settings.model_config.get("env_file") is None

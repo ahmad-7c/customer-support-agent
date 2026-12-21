@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 
 EVENT = "messages-personal.received"
 MAX_BODY_BYTES = 64 * 1024
+WEBHOOK_PATH = "/webhooks/whatsapp"
 MAX_MESSAGE_ID_CHARS = 200
 MIN_PHONE_DIGITS = 7
 MAX_PHONE_DIGITS = 15
@@ -229,7 +230,7 @@ async def _answer(
         logger.error("whatsapp reply not sent: %s", type(exc).__name__)
 
 
-@router.post("/webhooks/whatsapp", dependencies=[Depends(verify_signature)])
+@router.post(WEBHOOK_PATH, dependencies=[Depends(verify_signature)])
 async def whatsapp_webhook(
     request: Request,
     background: BackgroundTasks,

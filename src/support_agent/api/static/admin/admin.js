@@ -107,8 +107,10 @@
       actions.append(
         button("Approve", "approve", () => decide(r, true).catch((e) => setStatus(e.message))),
         button("Reject", "reject", () => decide(r, false).catch((e) => setStatus(e.message))),
-        button("Chat", "", () => openConversation(r.conversation_id).catch((e) => setStatus(e.message))),
       );
+      if (r.conversation_id) {
+        actions.append(button("Chat", "", () => openConversation(r.conversation_id).catch((e) => setStatus(e.message))));
+      }
       row.append(actions);
       body.append(row);
     }

@@ -77,9 +77,12 @@ def test_escalation_reason_and_status_are_checked(shop: Shop) -> None:
             shop.world.execute(sql, i=str(uuid.uuid4()), c=conv, r=reason, s=status)
 
 
-def test_deleting_a_conversation_removes_its_requests_and_escalations(shop: Shop) -> None:
+def test_deleting_a_conversation_keeps_requests_as_audit_and_removes_escalations(
+    shop: Shop,
+) -> None:
+    """Approval decisions are audit records (migration 0007): the link is cleared, not the row."""
     order, conv = shop.order(), shop.conversation()
-    _insert(shop, conv, order)
+    _insert(shop, conv, order, status="executed")
     shop.world.execute(
         "INSERT INTO escalations (id, conversation_id, reason, status)"
         " VALUES (:i, :c, 'customer_request', 'open')",
@@ -87,5 +90,6 @@ def test_deleting_a_conversation_removes_its_requests_and_escalations(shop: Shop
         c=conv,
     )
     shop.world.execute("DELETE FROM conversations WHERE id = :c", c=conv)
-    assert shop.count("approval_requests") == 0
+    assert shop.count("approval_requests") == 1
+    assert shop.world.scalar("SELECT conversation_id FROM approval_requests") is None
     assert shop.count("escalations") == 0

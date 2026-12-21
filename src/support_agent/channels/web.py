@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from support_agent.api.wiring import get_conversation_service
+from support_agent.channels.ratelimit import client_key
 from support_agent.conversations.service import ConversationService
 
 logger = logging.getLogger(__name__)
@@ -76,7 +77,7 @@ def _sse(event: str, data: dict[str, Any]) -> str:
 
 
 def _client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    return client_key(request.client.host if request.client else None)
 
 
 def _limited(request: Request, bucket: str, client_id: str) -> Response | None:

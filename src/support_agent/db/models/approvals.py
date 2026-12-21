@@ -50,8 +50,10 @@ class ApprovalRequest(UUIDPrimaryKey, CreatedAt, Base):
         Index("ix_approval_requests_status_created_at", "status", "created_at"),
     )
 
-    conversation_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="CASCADE"), index=True
+    # NULL once the retention purge deleted the conversation: the decision itself is an audit
+    # record and outlives the chat (SET NULL, not CASCADE). Pending requests always have one.
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL"), index=True
     )
     order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("orders.id"))
     kind: Mapped[str] = mapped_column(String(20))

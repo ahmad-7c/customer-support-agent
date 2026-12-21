@@ -49,7 +49,8 @@ class ApprovalOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    conversation_id: uuid.UUID
+    # None for a decided request whose conversation the retention purge removed.
+    conversation_id: uuid.UUID | None
     order_number: str
     kind: str
     payload: dict[str, Any]

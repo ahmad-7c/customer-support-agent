@@ -129,3 +129,45 @@ def test_introduced_address_stops_at_the_end_of_the_sentence() -> None:
     assert "James" not in out
     assert "Leeds" not in out
     assert out.endswith(" Where is ORD-123456?")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "i am happy with it",
+        "this is great",
+        "i am very happy",
+        "this is not working",
+        "i am still waiting for my parcel",
+        "i'm looking for my order ORD-123456",
+        "this is the second time",
+        "i am super angry now",
+        "Order ORD-123456 has 3 items and 2 boxes",
+    ],
+)
+def test_ordinary_phrases_after_weak_intros_are_left_alone(text: str) -> None:
+    assert _vault().mask(text) == text
+
+
+@pytest.mark.parametrize(
+    ("text", "secret"),
+    [("this is john smith writing", "john smith"), ("i am maria garcia lopez", "garcia")],
+)
+def test_lowercase_names_after_weak_intros_are_masked(text: str, secret: str) -> None:
+    out = _vault().mask(text)
+    assert secret not in out
+    assert "[NAME_1]" in out
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "this is order ORD-123456",
+        "this is regarding ORD-654321",
+        "i am about to return it",
+    ],
+)
+def test_order_numbers_and_ordinary_phrases_are_not_masked_as_names(text: str) -> None:
+    from support_agent.agent.pii import PIIVault
+
+    assert PIIVault().mask(text) == text

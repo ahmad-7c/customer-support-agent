@@ -18,12 +18,14 @@ PLACEHOLDER = re.compile(r"\[(EMAIL|PHONE|ADDRESS|NAME)_(\d+)\]")
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 
-# Grouped numbers ("+44 20 7946 0958", "(555) 123-4567") or a bare run of 10-15 digits.
-# The look-arounds keep "ORD-123456", "SKU-00012" and parts of longer tokens out.
-_PHONE = re.compile(
+# Grouped numbers ("+44 20 7946 0958", "(555) 123-4567", "+81 3-1234-5678": a group may be a
+# single digit, like Tokyo's area code) or a bare run of 10-15 digits. At least
+# `_MIN_PHONE_DIGITS` digits are needed overall. The look-arounds keep "ORD-123456",
+# "SKU-00012" and parts of longer tokens out.
+PHONE_PATTERN = re.compile(
     r"(?<![\w\-+(])"
     r"(?:"
-    r"(?:\+\d{1,3}[\s.\-]?)?(?:\(\d{2,4}\)[\s.\-]?)?\d{2,5}(?:[\s.\-]\d{2,8}){1,4}"
+    r"(?:\+\d{1,3}[\s.\-]?)?(?:\(\d{2,4}\)[\s.\-]?)?\d{1,5}(?:[\s.\-]\d{2,8}){1,4}"
     r"|\+?\d{10,15}"
     r")"
     r"(?![\w\-])"
@@ -68,6 +70,93 @@ _SIGNED_NAME = re.compile(
 )
 _NAME_HERE = re.compile(rf"(?:^|(?<=[\n.!?])\s*)({_NAME_PART}(?:[ \t]+{_NAME_PART})?)[ \t]+here\b")
 _NAME_PATTERNS = (_INTRODUCED_NAME, _STRONG_INTRO_NAME, _SIGNED_NAME, _NAME_HERE)
+# Weak introductions typed in lower case ("this is john smith writing", "i am maria garcia
+# lopez"). "i am" / "this is" are also how people describe things ("i am very happy", "this is
+# great"), so here a name needs two or three words, none of them an ordinary word.
+_WEAK_INTRO_NAME = re.compile(
+    r"(?i)(?:\bi\s+am|\bi'm|\bthis\s+is)[ \t]+"
+    r"([a-z][a-z'\-]+(?:[ \t]+[a-z][a-z'\-]+){1,2})"
+)
+_MIN_WEAK_NAME_PARTS = 2
+# Words that follow "i am" / "this is" in ordinary sentences. With `_NOT_NAMES` and verbs in
+# -ing ("looking", "writing") they keep descriptions from being taken for names. Not -ed / -ly:
+# that would miss names like Fred or Emily.
+_NOT_WEAK_NAMES = frozenset(
+    [
+        "able",
+        "about",
+        "absolutely",
+        "actually",
+        "afraid",
+        "all",
+        "almost",
+        "also",
+        "already",
+        "always",
+        "angry",
+        "annoyed",
+        "away",
+        "bad",
+        "been",
+        "best",
+        "big",
+        "complete",
+        "confused",
+        "correct",
+        "currently",
+        "customer",
+        "definitely",
+        "disappointed",
+        "done",
+        "excited",
+        "extremely",
+        "fine",
+        "finally",
+        "frustrated",
+        "furious",
+        "glad",
+        "happy",
+        "interested",
+        "just",
+        "late",
+        "less",
+        "likely",
+        "more",
+        "most",
+        "much",
+        "never",
+        "new",
+        "nice",
+        "only",
+        "out",
+        "over",
+        "pleased",
+        "quite",
+        "ready",
+        "really",
+        "right",
+        "sad",
+        "same",
+        "satisfied",
+        "still",
+        "super",
+        "sure",
+        "surprised",
+        "terrible",
+        "that",
+        "this",
+        "tired",
+        "too",
+        "totally",
+        "unhappy",
+        "upset",
+        "very",
+        "worried",
+        "wrong",
+    ]
+)
+_ORDINARY_ENDING = "ing"
+_MIN_ING_WORD = 5  # "going", "trying"; shorter -ing words ("Ming", "King") may be names
 # Words that follow those cues but are not names ("call me back", "Thanks! Where is...").
 _NOT_NAMES = frozenset(
     {
@@ -143,7 +232,27 @@ def _clean_name(candidate: str) -> str | None:
     return " ".join(parts)
 
 
-def _is_phone(candidate: str) -> bool:
+def _ordinary(word: str) -> bool:
+    word = word.lower()
+    return (
+        word in _NOT_NAMES
+        or word in _NOT_WEAK_NAMES
+        or (word.endswith(_ORDINARY_ENDING) and len(word) >= _MIN_ING_WORD)
+    )
+
+
+def _clean_weak_name(candidate: str) -> str | None:
+    """A name after "i am" / "this is": two or three words, none of them ordinary."""
+    parts = candidate.split()
+    while parts and _ordinary(parts[-1]):
+        parts.pop()
+    if len(parts) < _MIN_WEAK_NAME_PARTS or any(_ordinary(p) for p in parts):
+        return None
+    return " ".join(parts)
+
+
+def is_phone(candidate: str) -> bool:
+    """True when a `PHONE_PATTERN` match has enough digits and is not a date."""
     digits = sum(c.isdigit() for c in candidate)
     return digits >= _MIN_PHONE_DIGITS and not _DATE.fullmatch(candidate)
 
@@ -199,9 +308,9 @@ class PIIVault:
     def mask(self, text: str) -> str:
         """Replace every detected PII value with its placeholder. Idempotent on masked text."""
         text = _EMAIL.sub(lambda m: self._placeholder("EMAIL", m.group(0)), text)
-        text = _PHONE.sub(
+        text = PHONE_PATTERN.sub(
             lambda m: (
-                self._placeholder("PHONE", m.group(0)) if _is_phone(m.group(0)) else m.group(0)
+                self._placeholder("PHONE", m.group(0)) if is_phone(m.group(0)) else m.group(0)
             ),
             text,
         )
@@ -217,6 +326,10 @@ class PIIVault:
                 name = _clean_name(match.group(1))
                 if name:
                     self.register_name(name)
+        for match in _WEAK_INTRO_NAME.finditer(text):
+            name = _clean_weak_name(match.group(1))
+            if name:
+                self.register_name(name)
         for name in self._names:
             pattern = re.compile(rf"\b{re.escape(name)}\b", re.IGNORECASE)
             if pattern.search(text):

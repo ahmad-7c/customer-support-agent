@@ -11,7 +11,8 @@ MIN_ADMIN_TOKEN_LENGTH = 16
 class ApiSettings(BaseSettings):
     """Settings the web app needs at import time; no secrets, so no database URL required."""
 
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # hide_input_in_errors: a config error must never echo a secret value from .env
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     # /docs, /redoc and /openapi.json map every admin route, so they are opt-in.
     api_docs_enabled: bool = False
@@ -20,6 +21,12 @@ class ApiSettings(BaseSettings):
     # same-origin only. Never applies to /admin. Requests per minute per client id and per IP.
     cors_origins: list[str] = Field(default_factory=list)
     web_rate_limit_per_minute: int = Field(default=20, ge=1, le=600)
+
+    # Hardening (M9). Any request body larger than this is refused with 413, chunked ones too.
+    max_request_bytes: int = Field(default=1_000_000, ge=1, le=50_000_000)
+    # Wrong admin tokens per client IP within the window before that IP is locked out (429).
+    admin_max_failures: int = Field(default=10, ge=1, le=1000)
+    admin_lockout_seconds: float = Field(default=300.0, gt=0, le=86_400)
 
 
 class Settings(ApiSettings):
@@ -70,6 +77,12 @@ class Settings(ApiSettings):
     whatsapp_min_send_interval_seconds: float = Field(default=5.0, ge=0, le=3600)
     # Webhook events older than this are dropped (replay protection).
     whatsapp_max_event_age_seconds: int = Field(default=300, ge=1, le=86_400)
+
+    # Retention (M9), applied by `python -m support_agent.maintenance`. Closed conversations
+    # (with their messages, PII vault and agent history) older than this are deleted; open,
+    # escalated or awaiting-approval ones never are. Webhook dedupe ids are kept a few days only.
+    retention_message_days: int = Field(default=180, ge=1, le=3650)
+    retention_whatsapp_event_days: int = Field(default=7, ge=1, le=365)
 
     @field_validator(
         "gemini_api_key",
