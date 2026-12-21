@@ -1,0 +1,48 @@
+# Local development services.  Start: docker compose up -d db
+services:
+  db:
+    # Postgres 17 with the pgvector extension preinstalled (needed from M3 for embeddings).
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+    # Bound to localhost only: the database is never reachable from your network.
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # The API in a container (production-like run). Start: docker compose up -d --build app
+  # Optional for development: `uv run uvicorn ...` on your machine works without it.
+  app:
+    build: .
+    restart: unless-stopped
+    # Secrets come from .env at run time; they are never baked into the image.
+    env_file: .env
+    environment:
+      # Inside the compose network the database host is "db", not localhost. Built from the
+      # same POSTGRES_* values the db service uses (interpolated from .env, nothing stored here).
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy
+    # Bound to localhost only: put a reverse proxy / tunnel in front to expose it.
+    ports:
+      - "127.0.0.1:8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  pgdata:

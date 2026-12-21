@@ -1,0 +1,58 @@
+# Golden set for the knowledge base (python -m support_agent.kb.eval).
+#
+# `source` is the knowledge/ file that answers the question. `source: null` marks a question
+# the policies do NOT answer: the confidence gate should refuse it. Most of those are
+# near-misses on purpose (same topic, answer not in the policy), because those are the cases
+# the gate exists for. Hand-written; never generate labels with a model.
+
+# --- returns ---
+- {question: "How many days do I have to return something?", source: returns-policy.md}
+- {question: "Can I return a gift card?", source: returns-policy.md}
+- {question: "Do I have to pay for return shipping if I just changed my mind?", source: returns-policy.md}
+- {question: "Can I swap my shoes for a different size?", source: returns-policy.md}
+- {question: "My item arrived broken, what do I do?", source: returns-policy.md}
+
+# --- refunds ---
+- {question: "How long until I see my refund on my card?", source: refunds.md}
+- {question: "Can you send my refund to a different card?", source: refunds.md}
+- {question: "Is shipping refunded when I return an item?", source: refunds.md}
+
+# --- shipping ---
+- {question: "How long does standard shipping take?", source: shipping.md}
+- {question: "Do you ship to Canada?", source: shipping.md}
+- {question: "Do you ship to the United Kingdom?", source: shipping.md}
+- {question: "Is shipping free?", source: shipping.md}
+- {question: "My package says delivered but it is not here", source: shipping.md}
+- {question: "Can express shipping go to a PO box?", source: shipping.md}
+
+# --- payments ---
+- {question: "Can I pay with PayPal?", source: payments.md}
+- {question: "Do you accept cash on delivery?", source: payments.md}
+- {question: "When will my card be charged?", source: payments.md}
+- {question: "Can I use two promo codes on one order?", source: payments.md}
+- {question: "Will you price match Amazon?", source: payments.md}
+
+# --- warranty ---
+- {question: "How long is the warranty?", source: warranty.md}
+- {question: "Does the warranty cover a dead battery?", source: warranty.md}
+- {question: "I dropped my product and it broke, is it covered?", source: warranty.md}
+
+# --- order changes ---
+- {question: "Can I cancel my order after it shipped?", source: order-changes.md}
+- {question: "I need to change my delivery address", source: order-changes.md}
+- {question: "Can I add another item to my order?", source: order-changes.md}
+
+# --- privacy and contact ---
+- {question: "How do I delete my account and data?", source: privacy.md}
+- {question: "What are your customer service hours?", source: contact-hours.md}
+- {question: "How can I talk to a real person?", source: contact-hours.md}
+
+# --- should refuse: near-misses and off-topic ---
+- {question: "Do you offer a student discount?", source: null}
+- {question: "Do you have a loyalty points program?", source: null}
+- {question: "Do you offer gift wrapping?", source: null}
+- {question: "Can I pick up my order at your warehouse?", source: null}
+- {question: "Do you have a physical store I can visit?", source: null}
+- {question: "Do you sell refurbished products?", source: null}
+- {question: "What is the capital of France?", source: null}
+- {question: "Write me a poem about the ocean", source: null}
